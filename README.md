@@ -72,30 +72,8 @@ waits for each, and opens the browser. `stop.cmd` stops both (Ollama keeps runni
 It works even though PowerShell scripts are disabled on the machine, and it uses the
 root `.venv` when present.
 
-**Desktop app (branch `desktop-app`, experimental):** the same broker and UI in one
-native window, with no Vite or Node at runtime.
-
-- Run from source: `python -m desktop` (add `--mock` for synthetic models). It needs
-  `pywebview` and a built UI (`cd frontend && npm run build`).
-- Build an executable: `desktop\build.cmd` → `dist\ecolm\ecolm.exe`. It needs the root
-  `.venv` with the `desktop` extra:
-  `uv venv --python 3.11 .venv && uv sync --locked --extra privacy-model --extra desktop`.
-- Build an installer: `desktop\build-installer.cmd` →
-  `dist\installer\ecolm-setup-<version>.exe` (needs Inno Setup 6:
-  `winget install --id JRSoftware.InnoSetup -e --scope user`). It installs per-user
-  (no admin) to `%LOCALAPPDATA%\Programs\ecolm`, adds a Start-menu entry and an
-  uninstaller, and offers an optional desktop shortcut and a demo-mode shortcut. It
-  warns if Ollama isn't installed. Uninstalling asks before deleting your data (the
-  default is to keep it). The installer is unsigned, so Windows SmartScreen shows
-  "unknown publisher".
-- Data lives in `%LOCALAPPDATA%\ecolm\` instead of `var\`. On first run from source,
-  the existing `var\broker.sqlite3` and trained routers are **copied** (never moved).
-  A built exe can do the same with `--import-from C:\path\to\repo\var`.
-- The app picks a free loopback port on each launch. It adds the write token only to
-  same-origin requests, server-side, so the token never reaches the page. Only one
-  copy runs at a time.
-- Ollama is still a separate install. Without it the app opens and reports that no
-  local models are available.
+**Desktop app (Windows):** the same broker and UI in one native window, with no
+Vite, Node or terminal needed. Full details are in [Desktop app](#desktop-app) below.
 
 **Windows by hand** (two PowerShell windows):
 
@@ -356,7 +334,9 @@ never reach it.
 | Answer cache | `var/broker.sqlite3` | **Off** |
 | Model speed measurements, license approvals | `var/broker.sqlite3` | When you run or approve them |
 
-Everything under `var/` is git-ignored. Deleting it resets the app.
+Everything under `var/` is git-ignored. Deleting it resets the app. The installed
+desktop app keeps the same data in `%LOCALAPPDATA%\ecolm\` instead (see
+[Desktop app](#desktop-app)).
 
 ---
 
@@ -372,6 +352,7 @@ backend/
   storage/           SQLite connection, migrations, conversations, destinations
   cache/  telemetry/  profiles/  learning/  config/
 frontend/src/        React UI, generated API types, runtime-validating client
+desktop/             Desktop window shell, PyInstaller spec, Inno Setup installer, icon
 evaluation/          Benchmark fixtures and results
 var/                 Local state (git-ignored)
 ```
@@ -402,6 +383,108 @@ interactive: `profile-hardware`, `catalog-status`, `model-install`, `real-smoke`
 `feasibility`.
 
 ---
+
+
+## Desktop app
+
+ecolm can also run as an installed Windows program. It uses the same backend, privacy
+pipeline and UI as the dev setup, shown in a native window (pywebview on Microsoft
+Edge WebView2) instead of a browser tab.
+
+### Install
+
+1. Build the installer (see below) or use an existing
+   `dist\installer\ecolm-setup-<version>.exe`.
+2. Run it. The installer is unsigned, so Windows SmartScreen says "Windows protected
+   your PC". Choose **More info → Run anyway**.
+3. Optionally tick **Desktop shortcut** and **Demo mode**. Demo mode is a second
+   shortcut that uses synthetic models and a separate data folder, so it works
+   without Ollama.
+4. Start **ecolm** from the Start menu.
+
+It installs per-user, with no admin rights, to `%LOCALAPPDATA%\Programs\ecolm`. It
+appears in Settings → Apps → Installed apps. Installing a newer version over an old
+one keeps your data. The installer refuses to run while ecolm is open.
+
+### Data
+
+| | Dev (`start.cmd`) | Desktop app |
+|---|---|---|
+| Database, routers, lock | `var\` | `%LOCALAPPDATA%\ecolm\` |
+| Demo-mode data | none | `%LOCALAPPDATA%\ecolm-demo\` |
+| Log (startup and server warnings only, no chat content) | the console window | `%LOCALAPPDATA%\ecolm\desktop.log` |
+
+The two setups don't share data. To bring your dev accounts and chats into the
+installed app, run this once before first signing in:
+
+```
+"%LOCALAPPDATA%\Programs\ecolm\ecolm.exe" --import-from C:\path\to\ecollm-new\var
+```
+
+It copies the database and trained routers (using SQLite's backup API) only when the
+app's data folder has no database yet, and never modifies the source. Running from
+source (`python -m desktop`) does this automatically from the repo's `var\`.
+
+Uninstalling asks whether to delete your data folder. The default is **No**, keep it.
+
+### Requirements and behaviour
+
+- **Ollama** remains a separate install. The installer warns you if it's missing.
+  Without it the app opens and reports that no local models are available.
+- **One copy at a time:** a second launch shows "ecolm is already running". Because
+  only one copy can run, a lock left by a crash is cleared safely on the next start.
+- **Don't run `start.cmd` alongside the desktop app.** They use separate data, but
+  both drive the same Ollama models.
+- **Security:** the app listens on loopback only, on a free port chosen at each
+  launch. It adds the local write token server-side, and only to same-origin
+  requests from its own page, so the token never reaches the browser, page assets or
+  any file. The UI is served with a strict Content-Security-Policy. Host, origin and
+  token checks are the same `LocalApiBoundary` as in dev.
+
+### Command-line options
+
+| Option | Effect |
+|---|---|
+| `--mock` | synthetic mock models |
+| `--data-dir PATH` | use another data folder |
+| `--import-from PATH` | copy an existing `var\` folder once (see above) |
+| `--no-window` | serve only, no window (for testing) |
+| `--port N` | fixed port instead of a free one |
+
+### Building
+
+One-time setup:
+
+```powershell
+# uv: https://docs.astral.sh/uv/  (user-level install)
+uv venv --python 3.11 .venv
+uv sync --locked --extra privacy-model --extra desktop   # pywebview + PyInstaller
+winget install --id JRSoftware.InnoSetup -e --scope user # only for the installer
+```
+
+| Command | Output |
+|---|---|
+| `.venv\Scripts\python -m desktop [--mock]` | runs from source (needs `cd frontend && npm run build` first) |
+| `desktopuild.cmd` | `dist\ecolm\ecolm.exe`, a ~300 MB folder that must stay together |
+| `desktopuild-installer.cmd` | runs `build.cmd`, then builds `dist\installer\ecolm-setup-<version>.exe` (~76 MB) |
+| `.venv\Scripts\python desktop\make_icon.py` | regenerates `desktop\ecolm.ico` from the logo geometry |
+
+The version comes from `pyproject.toml`. The spaCy model, Presidio, LightGBM and
+tldextract's bundled suffix list are packed into the exe, so nothing is downloaded at
+runtime. `dist\` and `build\` are git-ignored.
+
+Files: [desktop/app.py](desktop/app.py) (launcher, single instance, data folder,
+import), [desktop/shell.py](desktop/shell.py) (static UI and same-origin token),
+[desktop/ecolm.spec](desktop/ecolm.spec) (PyInstaller), and
+[desktop/installer.iss](desktop/installer.iss) (Inno Setup).
+[backend/paths.py](backend/paths.py) resolves the data folder: `ECOLM_DATA_DIR`,
+defaulting to `var\`.
+
+### Not yet done
+
+- Code signing, so the SmartScreen warning remains.
+- Auto-update: install a newer version over the old one instead.
+- Builds for macOS and Linux. The approach carries over, but only Windows has been built.
 
 ## Known limitations
 
