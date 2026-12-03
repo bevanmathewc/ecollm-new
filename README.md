@@ -430,7 +430,13 @@ Uninstalling asks whether to delete your data folder. The default is **No**, kee
 ### Requirements and behaviour
 
 - **Ollama** remains a separate install. The installer warns you if it's missing.
-  Without it the app opens and reports that no local models are available.
+  In real mode the app checks Ollama on startup, and if it isn't running it starts
+  `ollama serve` hidden in the background, waiting up to 20 s for it. When ecolm
+  closes, it stops only an Ollama that it started itself. An Ollama you were already
+  running, such as the tray app, is left alone. ecolm never starts anything for a
+  non-loopback `OLLAMA_ENDPOINT`. If Ollama isn't installed, the app opens and reports
+  that no local models are available. The result appears in `desktop.log`
+  (`Ollama: already_running / started / not_installed / failed_to_start`).
 - **One copy at a time:** a second launch shows "ecolm is already running". Because
   only one copy can run, a lock left by a crash is cleared safely on the next start.
 - **Don't run `start.cmd` alongside the desktop app.** They use separate data, but

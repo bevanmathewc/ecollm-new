@@ -134,6 +134,14 @@ def main(argv: list[str] | None = None) -> int:
     if stale.exists():
         stale.unlink()
 
+    # Start Ollama first so the real broker finds the models when it builds.
+    ollama = None
+    if not args.mock:
+        from desktop.ollama import OllamaSupervisor
+
+        ollama = OllamaSupervisor(os.environ.get("OLLAMA_ENDPOINT"))
+        print(f"Ollama: {ollama.ensure()}")
+
     # Imported after ECOLM_DATA_DIR / MOCK_MODE are set.
     from desktop.shell import build_desktop_app, run_server
 
@@ -144,6 +152,8 @@ def main(argv: list[str] | None = None) -> int:
 
     server, thread = run_server(app, port)
     if not server.started:
+        if ollama is not None:
+            ollama.stop()
         show_message("ecolm could not start its local server. See the console for details.")
         return 1
     print(f"ecolm running at {url} (data: {data_dir})")
@@ -160,6 +170,8 @@ def main(argv: list[str] | None = None) -> int:
     finally:
         server.should_exit = True
         thread.join(timeout=15)
+        if ollama is not None:
+            ollama.stop()  # only if we started it
     return 0
 
 

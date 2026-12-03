@@ -468,3 +468,7 @@ Expected: first command records the versioned optional asset in `pyproject.toml`
   - The installed exe served /api/health with mode=real, privacy_analyzer=local_preloaded and 2 local models.
   - Silent uninstall: exit 0; files and shortcuts removed; data dir kept.
   - NOT_RUN: the interactive dialogs (missing-Ollama notice, delete-data prompt), the wizard UI, and code signing.
+- Ollama auto-start (`desktop/ollama.py`): 5 fake-process tests pass; desktop tests 12/12.
+  - Real check A, temp port 11555: started a hidden `ollama serve`, it answered, and `stop()` stopped it.
+  - Real check B: the owner's tray Ollama was found already off. ecolm started its own on 11434 and stopped it again; the tray app was then restarted.
+  - Real check C, with the tray Ollama running: `already_running`, and it was still running after `stop()`.
