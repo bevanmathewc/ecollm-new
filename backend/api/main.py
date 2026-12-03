@@ -23,14 +23,15 @@ from backend.broker.orchestrator import (
 )
 from backend.cache.exact_cache import ExactCache
 from backend.config.loader import load_settings
-from backend.profiles.profile_store import ProfileStore
 from backend.model_management.candidates import effective_catalog
+from backend.paths import data_root
+from backend.profiles.profile_store import ProfileStore
 from backend.storage.auth import AuthStore
 from backend.storage.cloud_credentials import CloudCredentialStore
-from backend.storage.mask_terms import MaskTermStore
 from backend.storage.cloud_destinations import CloudDestinationStore
 from backend.storage.connection import LocalDatabase
 from backend.storage.conversations import ConversationStore
+from backend.storage.mask_terms import MaskTermStore
 from backend.telemetry import TelemetryStore
 
 
@@ -59,7 +60,7 @@ def create_app(
     auth_store = AuthStore(db)
     credential_store = CloudCredentialStore(db)
 
-    router_root = Path(__file__).resolve().parents[2] / "var" / "routers"
+    router_root = data_root() / "routers"
     learned_router = LightGBMRouter.from_root(router_root)
     real_requested = broker is None and not load_settings(environment).mock_mode
     if broker is None and not real_requested:
@@ -101,13 +102,13 @@ def create_app(
         if active is not None:
             stored = credential_store.settings()
             for model_id, provider in active.cloud_providers().items():
-                saved = stored.get(model_id)
-                if saved is None:
+                remembered = stored.get(model_id)
+                if remembered is None:
                     continue
                 try:
-                    if saved.runtime_model:
-                        provider.set_runtime_model(saved.runtime_model)
-                    if saved.key_remembered:
+                    if remembered.runtime_model:
+                        provider.set_runtime_model(remembered.runtime_model)
+                    if remembered.key_remembered:
                         key = credential_store.load_key(model_id)
                         if key:
                             provider.set_api_key(key, source="stored")

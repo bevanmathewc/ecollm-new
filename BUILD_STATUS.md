@@ -448,3 +448,23 @@ Expected: first command records the versioned optional asset in `pyproject.toml`
 - Policy authorization, guarded dispatch, pure ranking, full mock request handling/local cascade, protected API routes, actual OpenAPI and minimal React UI now exist. Real-runtime wiring/hardware probes, lifecycle operations and ML/cache/persistence behavior remain later-step work. A digest-valid structural payload without the sanitizer issuance seal remains untrusted.
 - Step 06 runtime reconciliation was tested with supplied synthetic inventories, not a real runtime. Real inference/quality/speed/hardware behavior is unverified. Unknowns remain explicit; the default latency reference clips all default fixture latencies equally and is a documented configurable ranking hypothesis.
 - Owner API/Vite startup is reported and live read-only API/proxy health verified. The full owner chat/approval/expiry walkthrough remains pending. Actual mock in-process HTTP/browser tests and screenshots passed; they do not establish real-model quality, hardware performance or trained NER accuracy. Preserve the safe error boundary when adding routes: raw Pydantic `.errors()`/`.json()` may include input despite safe string representations.
+
+## Desktop packaging (branch `desktop-app`, 2026-12-02)
+
+- Added `backend/paths.py` (`ECOLM_DATA_DIR`, default `var/`), `desktop/` shell (pywebview window, same-origin token injection, static UI with CSP, single-instance mutex, copy-only import of `var/`), PyInstaller spec and `desktop\build.cmd`.
+- Observed (mock, headless `python -m desktop.app --mock --no-window`, temp data dir): UI 200 with CSP, SPA fallback 200, `/api/health` mode=mock, same-origin write 200, origin-less / foreign-origin writes 403, `..` traversal served index only.
+- New tests `tests/desktop_shell/test_shell.py`: 7/7 via the stand-in runner (pytest not installed).
+- Regression check, stand-in runner, branch vs `main`: identical results; the same 12 tests fail on both (runner limitations / missing `.venv`).
+- Toolchain, installed with owner approval: uv 0.13.12 (user-level), CPython 3.11.18, root `.venv`. `uv sync --extra privacy-model --extra desktop` updated `uv.lock` (pywebview 5.4, pyinstaller 6.16.0).
+- Real pytest in `.venv`, default addopts: `main` 274 failed / 843 passed; branch 279 failed / 845 passed. The difference is the 7 new tests: 5 hit the same Windows block, 2 pass. On Windows, `--disable-socket` blocks the asyncio event loop's internal socketpair.
+- Diagnostic run without `--disable-socket` (mocks only): 17 failed / 1107 passed / 2 errors. The same 17 + 2 fail on `main`: symlink privilege, Unix-socket bridge, and the expected `test_network_is_disabled`. Desktop tests: 7/7.
+- Ruff: clean on the changed files. Mypy: clean on the changed files apart from 2 errors that were already there (`scorers/code.py` setrlimit on Windows, `model_routes.py:355`). Also fixed a variable-shadowing type error in `api/main.py`.
+- Native window (`python -m desktop --mock`): opened and showed the account setup page.
+- `desktop\build.cmd` → `dist\ecolm\ecolm.exe`, 300 MB folder. The first build crashed silently: the windowed exe has no stdout, so uvicorn logging failed. Fixed by writing to `<data>\desktop.log`.
+- Built exe, headless, temp data dirs. Mock: health ok, UI 200. Real: mode=real, privacy_analyzer=local_preloaded, 2 local models (Ollama 0.32.5). Real chat: register/login → local_only prompt with a synthetic phone number → PHONE_NUMBER count 1, routed local to qwen25-1-5b, value restored in the answer.
+- NOT_RUN: installer (Inno/MSIX), code signing, built exe with a window (only the source run was shown in a window), `--import-from` against the real `var/`.
+- Installer: Inno Setup 6, installed per-user via winget. `desktop\build-installer.cmd` → `dist\installer\ecolm-setup-0.1.0.exe` (76 MB).
+  - Observed, silent run into a temp dir: install exit 0; exe, uninstaller, Start-menu shortcut and HKCU uninstall entry all present.
+  - The installed exe served /api/health with mode=real, privacy_analyzer=local_preloaded and 2 local models.
+  - Silent uninstall: exit 0; files and shortcuts removed; data dir kept.
+  - NOT_RUN: the interactive dialogs (missing-Ollama notice, delete-data prompt), the wizard UI, and code signing.
