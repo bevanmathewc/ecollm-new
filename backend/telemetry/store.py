@@ -13,7 +13,7 @@ import json
 import sqlite3
 from time import time
 
-from backend.api.schemas import CacheStatus, PrivacyTypeCount
+from backend.api.schemas import CacheStatus, EscalationSignal, PrivacyTypeCount
 from backend.contracts import ErrorCode, TaskCategory
 from backend.storage.connection import LocalDatabase
 from backend.telemetry.types import (
@@ -40,6 +40,7 @@ class TelemetryStore:
             [item.model_dump(mode="json") for item in record.pii_type_counts],
             sort_keys=True,
         )
+        signals_payload = json.dumps([signal.value for signal in record.escalation_signals])
         cutoff = time() - self._retention_seconds
         with self._database.write() as connection:
             connection.execute("DELETE FROM telemetry WHERE created_at < ?", (cutoff,))
@@ -49,9 +50,9 @@ class TelemetryStore:
                 "model_id, model_version, router_type, router_version, outcome, "
                 "error_code, cache_status, total_ms, privacy_ms, routing_ms, "
                 "generation_ms, input_tokens, output_tokens, pii_type_counts_json, "
-                "mock, policy_version, user_id"
+                "mock, policy_version, user_id, escalation_signals_json"
                 ") VALUES ("
-                "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?"
+                "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?"
                 ")",
                 (
                     record.schema_version,
@@ -77,6 +78,7 @@ class TelemetryStore:
                     1 if record.mock else 0,
                     record.policy_version,
                     user_id,
+                    signals_payload,
                 ),
             )
 
@@ -93,7 +95,9 @@ class TelemetryStore:
                 "model_id, model_version, router_type, router_version, outcome, "
                 "error_code, cache_status, total_ms, privacy_ms, routing_ms, "
                 "generation_ms, input_tokens, output_tokens, pii_type_counts_json, "
-                "mock, policy_version FROM telemetry " + where + "ORDER BY created_at DESC",
+                "mock, policy_version, escalation_signals_json FROM telemetry "
+                + where
+                + "ORDER BY created_at DESC",
                 params,
             )
             return tuple(_row_to_record(row) for row in cursor.fetchall())
@@ -138,6 +142,7 @@ def _row_to_record(row: sqlite3.Row | tuple[object, ...]) -> TelemetryRecord:
         pii_type_counts_json,
         mock,
         policy_version,
+        signals_json,
     ) = row
     if schema_version != TELEMETRY_SCHEMA_VERSION:
         raise ValueError("Telemetry schema_version mismatch (stored row)")
@@ -145,6 +150,9 @@ def _row_to_record(row: sqlite3.Row | tuple[object, ...]) -> TelemetryRecord:
     if not isinstance(pii_items, list):
         raise ValueError("Telemetry pii_type_counts_json must decode to a list")
     pii_counts = tuple(PrivacyTypeCount.model_validate(item) for item in pii_items)
+    signal_items = json.loads(_as_str(signals_json, "escalation_signals_json"))
+    if not isinstance(signal_items, list):
+        raise ValueError("Telemetry escalation_signals_json must decode to a list")
     router_type_str = _as_router_type(router_type)
     return TelemetryRecord(
         request_id=_as_str(request_id, "request_id"),  # type: ignore[arg-type]
@@ -168,6 +176,7 @@ def _row_to_record(row: sqlite3.Row | tuple[object, ...]) -> TelemetryRecord:
         input_tokens=_opt_int(input_tokens),
         output_tokens=_opt_int(output_tokens),
         pii_type_counts=pii_counts,
+        escalation_signals=tuple(EscalationSignal(item) for item in signal_items),
         mock=bool(mock),
         policy_version=_as_str(policy_version, "policy_version"),
     )

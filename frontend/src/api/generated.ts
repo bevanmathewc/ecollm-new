@@ -649,6 +649,11 @@ export interface components {
             /** Digest */
             digest?: string | null;
             /**
+             * Escalation Signals
+             * @default []
+             */
+            escalation_signals?: components["schemas"]["EscalationSignal"][];
+            /**
              * Expires At
              * Format: date-time
              */
@@ -862,6 +867,11 @@ export interface components {
             cache_provenance?: components["schemas"]["CacheProvenance"] | null;
             /** @default disabled */
             cache_status?: components["schemas"]["CacheStatus"];
+            /**
+             * Escalation Signals
+             * @default []
+             */
+            escalation_signals?: components["schemas"]["EscalationSignal"][];
             /** Estimated Cost Usd */
             estimated_cost_usd?: number | null;
             generation_metrics?: components["schemas"]["GenerationMetrics"] | null;
@@ -988,7 +998,7 @@ export interface components {
          * CloudFallbackReason
          * @enum {string}
          */
-        CloudFallbackReason: "local_error" | "validation_failure" | "no_local_model" | "cloud_preferred" | "cloud_only";
+        CloudFallbackReason: "local_error" | "validation_failure" | "no_local_model" | "cloud_preferred" | "cloud_only" | "weak_local_answer" | "long_prompt";
         /** CloudModelOptions */
         CloudModelOptions: {
             /** Model Id */
@@ -1123,6 +1133,21 @@ export interface components {
              */
             role: "user" | "assistant";
         };
+        /** DailyRoutes */
+        DailyRoutes: {
+            /**
+             * Cloud
+             * @default 0
+             */
+            cloud?: number;
+            /** Day */
+            day: string;
+            /**
+             * Local
+             * @default 0
+             */
+            local?: number;
+        };
         /**
          * ErrorCode
          * @enum {string}
@@ -1150,6 +1175,12 @@ export interface components {
              */
             status?: "error";
         };
+        /**
+         * EscalationSignal
+         * @description Why a local answer was flagged; heuristics shown to the user, never a quality verdict.
+         * @enum {string}
+         */
+        EscalationSignal: "refusal" | "cut_off" | "too_short" | "repetition" | "missing_code" | "long_prompt";
         /**
          * ExecutionMode
          * @enum {string}
@@ -1595,8 +1626,17 @@ export interface components {
          */
         TelemetrySummary: {
             cache: components["schemas"]["CacheHitRate"];
+            /**
+             * Daily Routes
+             * @default []
+             */
+            daily_routes?: components["schemas"]["DailyRoutes"][];
             /** Enabled */
             enabled: boolean;
+            /** Escalation Signal Counts */
+            escalation_signal_counts?: {
+                [key: string]: number;
+            };
             latency_overall: components["schemas"]["PerCategoryLatency"] | null;
             /** Latency Per Task */
             latency_per_task: components["schemas"]["PerCategoryLatency"][];
@@ -1633,6 +1673,53 @@ export interface components {
              * @default 30
              */
             suppression_threshold?: number;
+            tokens?: components["schemas"]["TokenTotals"];
+        };
+        /**
+         * TokenTotals
+         * @description Token counts the runtimes reported; requests without counts are counted separately.
+         */
+        TokenTotals: {
+            /**
+             * Cloud Input Tokens
+             * @default 0
+             */
+            cloud_input_tokens?: number;
+            /**
+             * Cloud Output Tokens
+             * @default 0
+             */
+            cloud_output_tokens?: number;
+            /**
+             * Cloud Requests
+             * @default 0
+             */
+            cloud_requests?: number;
+            /**
+             * Cloud Requests Without Counts
+             * @default 0
+             */
+            cloud_requests_without_counts?: number;
+            /**
+             * Local Input Tokens
+             * @default 0
+             */
+            local_input_tokens?: number;
+            /**
+             * Local Output Tokens
+             * @default 0
+             */
+            local_output_tokens?: number;
+            /**
+             * Local Requests
+             * @default 0
+             */
+            local_requests?: number;
+            /**
+             * Local Requests Without Counts
+             * @default 0
+             */
+            local_requests_without_counts?: number;
         };
         /** UnclaimedConversationsResponse */
         UnclaimedConversationsResponse: {
@@ -1984,7 +2071,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Unprocessable Content */
+            /** @description Unprocessable Entity */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2073,7 +2160,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Unprocessable Content */
+            /** @description Unprocessable Entity */
             422: {
                 headers: {
                     [name: string]: unknown;

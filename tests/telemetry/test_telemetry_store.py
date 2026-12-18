@@ -165,3 +165,15 @@ class TestTelemetryStore:
         store.insert(record)
         rows = store.iter_rows()
         assert rows[0].error_code == ErrorCode.UNAVAILABLE
+
+
+def test_escalation_signals_round_trip(tmp_path: Path) -> None:
+    from backend.api.schemas import EscalationSignal
+
+    store = _store(tmp_path)
+    record = _record().model_copy(
+        update={"escalation_signals": (EscalationSignal.TOO_SHORT, EscalationSignal.REFUSAL)}
+    )
+    store.insert(record)
+    (stored,) = store.iter_rows()
+    assert stored.escalation_signals == (EscalationSignal.TOO_SHORT, EscalationSignal.REFUSAL)

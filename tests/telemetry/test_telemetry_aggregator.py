@@ -83,3 +83,37 @@ class TestAggregator:
         summary = aggregate([], enabled=False)
         assert summary.enabled is False
         assert summary.sample_count == 0
+
+
+def test_token_totals_signals_and_daily_routes() -> None:
+    from backend.api.schemas import EscalationSignal
+
+    records = [
+        _record(input_tokens=100, output_tokens=40),
+        _record(input_tokens=None, output_tokens=None, cache_status=CacheStatus.EXACT_HIT),
+        _record(
+            route=RouteLabel.CLOUD,
+            reason="weak_local_answer",
+            input_tokens=120,
+            output_tokens=60,
+            escalation_signals=(EscalationSignal.REFUSAL, EscalationSignal.CUT_OFF),
+        ),
+        _record(route=RouteLabel.NONE, outcome=TelemetryOutcome.UNAVAILABLE),
+    ]
+    summary = aggregate(records, enabled=True)
+    tokens = summary.tokens
+    assert (tokens.local_requests, tokens.local_input_tokens, tokens.local_output_tokens) == (
+        2,
+        100,
+        40,
+    )
+    # Missing counts are reported, never guessed.
+    assert tokens.local_requests_without_counts == 1
+    assert (tokens.cloud_requests, tokens.cloud_input_tokens, tokens.cloud_output_tokens) == (
+        1,
+        120,
+        60,
+    )
+    assert summary.escalation_signal_counts == {"refusal": 1, "cut_off": 1}
+    assert len(summary.daily_routes) == 1
+    assert (summary.daily_routes[0].local, summary.daily_routes[0].cloud) == (2, 1)

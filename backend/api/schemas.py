@@ -89,6 +89,20 @@ class CloudFallbackReason(StrEnum):
     CLOUD_PREFERRED = "cloud_preferred"
     # Only valid under ExecutionMode.CLOUD_ONLY; no local attempt was made.
     CLOUD_ONLY = "cloud_only"
+    # Labelled heuristics, not proof the answer was wrong (see broker/escalation.py).
+    WEAK_LOCAL_ANSWER = "weak_local_answer"
+    LONG_PROMPT = "long_prompt"
+
+
+class EscalationSignal(StrEnum):
+    """Why a local answer was flagged; heuristics shown to the user, never a quality verdict."""
+
+    REFUSAL = "refusal"
+    CUT_OFF = "cut_off"
+    TOO_SHORT = "too_short"
+    REPETITION = "repetition"
+    MISSING_CODE = "missing_code"
+    LONG_PROMPT = "long_prompt"
 
 
 class CacheStatus(StrEnum):
@@ -149,6 +163,7 @@ class ChatResponse(ContractModel):
     router_version: Version | None = None
     mock: StrictBool = False
     generation_metrics: GenerationMetrics | None = None
+    escalation_signals: tuple[EscalationSignal, ...] = Field(default=(), max_length=8)
 
     @model_validator(mode="after")
     def validate_cache_provenance(self) -> Self:
@@ -175,6 +190,7 @@ class ApprovalRequiredResponse(ContractModel):
     expires_at: AwareDatetime
     reason: CloudFallbackReason
     best_local_answer: str | None = Field(default=None, max_length=64000, repr=False)
+    escalation_signals: tuple[EscalationSignal, ...] = Field(default=(), max_length=8)
     proposal_id: UUID | None = None
     digest: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
     mode: ExecutionMode = ExecutionMode.ASK_BEFORE_CLOUD

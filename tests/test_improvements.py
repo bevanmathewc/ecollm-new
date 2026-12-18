@@ -253,7 +253,9 @@ def test_cloud_preferred_tasks_failover_and_local_fallback(tmp_path: Path) -> No
                     "/api/chat",
                     json={"prompt": "Write a python function to add numbers", "mode": "auto_cloud"},
                 )
-                assert code.json()["route"] == "local"
+                # Preference is per task: code is not sent as cloud_preferred. (The
+                # synthetic reply has no code, so the weak-answer rule may escalate it.)
+                assert code.json()["reason"] != "cloud_preferred"
                 ask = await owner.post("/api/chat", json={"prompt": "What is a cat?", "mode": "ask_before_cloud"})
                 assert ask.status_code == 202
                 local = await owner.post("/api/chat", json={"prompt": "What is a cat?", "mode": "local_only"})

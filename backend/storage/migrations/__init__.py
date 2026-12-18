@@ -251,4 +251,12 @@ MIGRATIONS = (
             "FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE)",
         ),
     ),
+    Migration(
+        version=12,
+        name="telemetry_escalation_signals",
+        statements=(
+            # Rule names only (e.g. "refusal"), never answer text.
+            "ALTER TABLE telemetry ADD COLUMN escalation_signals_json TEXT NOT NULL DEFAULT '[]'",
+        ),
+    ),
 )

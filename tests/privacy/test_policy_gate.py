@@ -96,7 +96,12 @@ def test_complete_default_policy_matrix(
     permitted = (
         {CloudFallbackReason.CLOUD_ONLY}
         if mode == ExecutionMode.CLOUD_ONLY
-        else {CloudFallbackReason.LOCAL_ERROR, CloudFallbackReason.VALIDATION_FAILURE}
+        else {
+            CloudFallbackReason.LOCAL_ERROR,
+            CloudFallbackReason.VALIDATION_FAILURE,
+            CloudFallbackReason.WEAK_LOCAL_ANSWER,
+            CloudFallbackReason.LONG_PROMPT,
+        }
     )
     eligible = route == "local" or (
         mode != ExecutionMode.LOCAL_ONLY and key and not hard_block and reason in permitted

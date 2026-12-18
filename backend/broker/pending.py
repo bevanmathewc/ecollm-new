@@ -4,7 +4,7 @@ import asyncio
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, NoReturn, SupportsIndex
 
-from backend.api.schemas import ChatResponse, ResponseTimings
+from backend.api.schemas import ChatResponse, EscalationSignal, ResponseTimings
 from backend.broker.context import RequestContext
 from backend.broker.policy_gate import CloudProposal
 from backend.broker.validators import ResponseConstraints
@@ -26,6 +26,7 @@ class PendingChat:
     cloud_model_id: str
     lease: RosterLease | None = None
     best_local: ChatResponse | None = None
+    escalation_signals: tuple[EscalationSignal, ...] = ()
     timer: asyncio.TimerHandle | None = None
 
     @property

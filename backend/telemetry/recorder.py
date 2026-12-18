@@ -54,6 +54,7 @@ class TelemetryRecorder:
                 else None
             ),
             pii_type_counts=response.privacy_counts,
+            escalation_signals=response.escalation_signals,
             mock=response.mock,
         )
         self._store.insert(record, user_id=self._user_id)

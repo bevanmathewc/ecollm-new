@@ -4,15 +4,18 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Sequence
+from datetime import datetime
 
 from backend.api.schemas import CacheStatus
 from backend.contracts import TaskCategory
 from backend.telemetry.types import (
     CacheHitRate,
+    DailyRoutes,
     ModelUsage,
     PerCategoryLatency,
     TelemetryRecord,
     TelemetrySummary,
+    TokenTotals,
 )
 
 DEFAULT_SUPPRESSION = 30
@@ -34,7 +37,23 @@ def aggregate(
     latencies_overall: list[float] = []
     latencies_per_task: dict[TaskCategory, list[float]] = defaultdict(list)
     cache_hits = 0
+    signal_counts: Counter[str] = Counter()
+    tokens: Counter[str] = Counter()
+    daily: dict[str, Counter[str]] = defaultdict(Counter)
     for record in rows:
+        for signal in record.escalation_signals:
+            signal_counts[signal.value] += 1
+        if record.route.value in {"local", "cloud"}:
+            side = record.route.value
+            # Local calendar day, so the chart matches the user's own clock.
+            day = datetime.fromtimestamp(record.created_at).strftime("%Y-%m-%d")
+            daily[day][side] += 1
+            tokens[f"{side}_requests"] += 1
+            if record.input_tokens is None or record.output_tokens is None:
+                tokens[f"{side}_requests_without_counts"] += 1
+            else:
+                tokens[f"{side}_input_tokens"] += record.input_tokens
+                tokens[f"{side}_output_tokens"] += record.output_tokens
         route_counts[record.route.value] += 1
         outcome_counts[record.outcome.value] += 1
         router_type_counts[record.router_type] += 1
@@ -70,6 +89,12 @@ def aggregate(
         latency_per_task=per_task,
         cache=cache_rate,
         retention_days=retention_days,
+        tokens=TokenTotals(**tokens),
+        escalation_signal_counts=dict(signal_counts),
+        daily_routes=tuple(
+            DailyRoutes(day=day, local=counts["local"], cloud=counts["cloud"])
+            for day, counts in sorted(daily.items())
+        ),
     )
 
 

@@ -472,3 +472,13 @@ Expected: first command records the versioned optional asset in `pyproject.toml`
   - Real check A, temp port 11555: started a hidden `ollama serve`, it answered, and `stop()` stopped it.
   - Real check B: the owner's tray Ollama was found already off. ecolm started its own on 11434 and stopped it again; the tray app was then restarted.
   - Real check C, with the tray Ollama running: `already_running`, and it was still running after `stop()`.
+
+## Escalation rules, cloud time reserve, fenced JSON and token-savings dashboard (2026-12-19)
+
+- Owner-approved rule change (AGENTS.md): labelled heuristic escalation in ask-before-cloud / auto-cloud. New fallback reasons `weak_local_answer`, `long_prompt` (still gated by policy).
+- `backend/broker/escalation.py`: signals refusal (first 200 chars), cut_off (Ollama `done_reason=length` or unclosed fence), repetition, missing_code (write-code requests only), too_short (task + prompt length), long_prompt (>=5000 chars; never summarise/extract). Flagged answers are not cached; local-only returns them flagged; only one local model is tried before escalating.
+- Bug fixes: local attempts reserve `cloud_seconds` when the mode can escalate (slow locals no longer starve cloud); a single fenced ```json block is accepted by the format check; prompts mentioning JSON get a "raw JSON, no fences" instruction.
+- Telemetry: migration 12 adds `escalation_signals_json` (rule names only). Summary adds token totals by route (with explicit "without counts"), signal counts and daily local/cloud counts.
+- UI: escalation/flag chip on answers, reason line in the approval dialog, Analytics "Cloud tokens saved (estimate)" panel. Money is shown only after the owner enters a price (kept in browser localStorage); assumptions shown on screen.
+- Observed (mock/offline only): `pytest` without `--disable-socket`: 17 failed / 1193 passed / 2 errors, the same pre-existing Windows/known set as before. New: `tests/test_escalation.py` 13/13, telemetry round-trip and aggregation tests pass. Vitest 80/80, `tsc --noEmit` clean, `vite build` ok. OpenAPI re-exported, `generated.ts` regenerated (the npm generator hardcodes `.venv/bin/python`; ran its generation step directly).
+- NOT_RUN: real Ollama/cloud escalation walkthrough, desktop exe/installer rebuild with these changes. Signals are heuristics: confident wrong answers are not detected.
