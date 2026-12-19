@@ -1,4 +1,5 @@
 import type { ChatResponse } from "../api/client";
+import { describeSignals, HEURISTIC_NOTE } from "./escalation";
 import { Markdown } from "./Markdown";
 
 export function Answer({
@@ -30,9 +31,24 @@ export function Answer({
           </span>
         )}
         <span className="pill subtle-pill">{result.route}</span>
-        <span className="pill subtle-pill">
-          {result.reason.replaceAll("_", " ")}
-        </span>
+        {result.reason === "user_requested" ? (
+          <span className="pill pill-accent">Escalated by you</span>
+        ) : (
+          <span className="pill subtle-pill">
+            {result.reason.replaceAll("_", " ")}
+          </span>
+        )}
+        {Boolean(result.escalation_signals?.length) && (
+          <span
+            className={
+              result.route === "cloud" ? "pill pill-accent" : "pill pill-warn"
+            }
+            title={HEURISTIC_NOTE}
+          >
+            {result.route === "cloud" ? "Escalated: " : "Flagged: "}
+            {describeSignals(result.escalation_signals)}
+          </span>
+        )}
         <span className="pill subtle-pill">
           {Math.round(result.timings.total_ms)} ms
         </span>

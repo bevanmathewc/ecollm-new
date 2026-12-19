@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Proposal } from "../api/client";
+import { describeSignals, HEURISTIC_NOTE } from "./escalation";
 
 export function ApprovalDialog({
   proposal,
@@ -62,6 +63,12 @@ export function ApprovalDialog({
         Reason: {proposal.reason.replaceAll("_", " ")} · Expires{" "}
         {new Date(proposal.expires_at).toLocaleTimeString()}
       </p>
+      {Boolean(proposal.escalation_signals?.length) && (
+        <p className="subtle" title={HEURISTIC_NOTE}>
+          Why: {describeSignals(proposal.escalation_signals)}. (Rule-based
+          check, not proof the local answer is wrong.)
+        </p>
+      )}
       <h3>Sanitized preview</h3>
       <pre className="preview" aria-label="Exact sanitized preview">
         {proposal.sanitized_preview}

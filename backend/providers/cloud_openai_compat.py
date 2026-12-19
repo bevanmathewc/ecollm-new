@@ -300,6 +300,7 @@ class CloudProvider:
                     model_version=version,
                     text=completion.choices[0].message.content,
                     latency_ms=elapsed_ms(start),
+                    truncated=completion.choices[0].finish_reason == "length",
                     token_metrics=TokenMetrics(
                         input_tokens=completion.usage.prompt_tokens,
                         output_tokens=completion.usage.completion_tokens,

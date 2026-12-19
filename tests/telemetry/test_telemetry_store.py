@@ -165,3 +165,32 @@ class TestTelemetryStore:
         store.insert(record)
         rows = store.iter_rows()
         assert rows[0].error_code == ErrorCode.UNAVAILABLE
+
+
+def test_escalation_signals_round_trip(tmp_path: Path) -> None:
+    from backend.api.schemas import EscalationSignal
+
+    store = _store(tmp_path)
+    record = _record().model_copy(
+        update={"escalation_signals": (EscalationSignal.TOO_SHORT, EscalationSignal.REFUSAL)}
+    )
+    store.insert(record)
+    (stored,) = store.iter_rows()
+    assert stored.escalation_signals == (EscalationSignal.TOO_SHORT, EscalationSignal.REFUSAL)
+
+
+def test_superseded_answer_leaves_savings_and_respects_accounts(tmp_path: Path) -> None:
+    from backend.telemetry import aggregate
+
+    store = _store(tmp_path)
+    record = _record()
+    store.insert(record, user_id="user-a")
+    # Another account, or an unknown id, changes nothing.
+    assert store.mark_superseded(record.request_id, user_id="user-b") == 0
+    assert store.mark_superseded(uuid4(), user_id="user-a") == 0
+    assert aggregate(store.iter_rows(user_id="user-a"), enabled=True).tokens.local_requests == 1
+    assert store.mark_superseded(record.request_id, user_id="user-a") == 1
+    summary = aggregate(store.iter_rows(user_id="user-a"), enabled=True)
+    assert summary.tokens.local_requests == 0 and summary.tokens.local_input_tokens == 0
+    assert summary.tokens.local_requests_escalated_by_user == 1
+    assert summary.daily_routes == ()

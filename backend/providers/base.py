@@ -58,6 +58,8 @@ class ProviderSuccess(ContractModel):
     latency_ms: float = Field(ge=0, strict=True)
     token_metrics: TokenMetrics | None = None
     runtime_metrics: RuntimeMetrics | None = None
+    # The runtime stopped at its output-token limit rather than finishing.
+    truncated: StrictBool = False
 
 
 class ProviderFailure(ContractModel):

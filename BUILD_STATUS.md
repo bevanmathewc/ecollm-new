@@ -472,3 +472,23 @@ Expected: first command records the versioned optional asset in `pyproject.toml`
   - Real check A, temp port 11555: started a hidden `ollama serve`, it answered, and `stop()` stopped it.
   - Real check B: the owner's tray Ollama was found already off. ecolm started its own on 11434 and stopped it again; the tray app was then restarted.
   - Real check C, with the tray Ollama running: `already_running`, and it was still running after `stop()`.
+
+## Escalation rules, cloud time reserve, fenced JSON and token-savings dashboard (2026-12-19)
+
+- Owner-approved rule change (AGENTS.md): labelled heuristic escalation in ask-before-cloud / auto-cloud. New fallback reasons `weak_local_answer`, `long_prompt` (still gated by policy).
+- `backend/broker/escalation.py`: signals refusal (first 200 chars), cut_off (Ollama `done_reason=length` or unclosed fence), repetition, missing_code (write-code requests only), too_short (task + prompt length), long_prompt (>=5000 chars; never summarise/extract). Flagged answers are not cached; local-only returns them flagged; only one local model is tried before escalating.
+- Bug fixes: local attempts reserve `cloud_seconds` when the mode can escalate (slow locals no longer starve cloud); a single fenced ```json block is accepted by the format check; prompts mentioning JSON get a "raw JSON, no fences" instruction.
+- Telemetry: migration 12 adds `escalation_signals_json` (rule names only). Summary adds token totals by route (with explicit "without counts"), signal counts and daily local/cloud counts.
+- UI: escalation/flag chip on answers, reason line in the approval dialog, Analytics "Cloud tokens saved (estimate)" panel. Money is shown only after the owner enters a price (kept in browser localStorage); assumptions shown on screen.
+- Observed (mock/offline only): `pytest` without `--disable-socket`: 17 failed / 1193 passed / 2 errors, the same pre-existing Windows/known set as before. New: `tests/test_escalation.py` 13/13, telemetry round-trip and aggregation tests pass. Vitest 80/80, `tsc --noEmit` clean, `vite build` ok. OpenAPI re-exported, `generated.ts` regenerated (the npm generator hardcodes `.venv/bin/python`; ran its generation step directly).
+- NOT_RUN: real Ollama/cloud escalation walkthrough, desktop exe/installer rebuild with these changes. Signals are heuristics: confident wrong answers are not detected.
+
+## User escalation button and sidebar analytics (2026-12-19)
+
+- `ChatRequest.escalate_from` (ask-first/auto-cloud only, otherwise 422) skips local models and dispatches with reason `user_requested` through the policy gate; ask-first still needs exact-preview approval. Failure or decline never triggers another local generation.
+- Migration 13 adds `telemetry.superseded`; the replaced local answer is excluded from savings, scoped to the same account.
+- UI: button on the latest local answer, both answers shown, the replaced one dropped from context and saved chats. Analytics moved from Settings to its own sidebar page.
+- `generate-api.mjs` now finds the Windows venv.
+- Observed (mock/offline): pytest without `--disable-socket`, run in two parallel parts: 1230 passed, 17 failed, 2 errors, the same failing set as before. Vitest 87/87, `tsc --noEmit` clean, vite build ok.
+- Browser walkthrough (Edge, mock models, temp data folder): auto-cloud escalation, ask-first approval and decline, button hidden in local mode, sidebar analytics, and savings totals excluding the escalated answer.
+- NOT_RUN: escalation with real Ollama models and a real cloud key; Playwright e2e suite.

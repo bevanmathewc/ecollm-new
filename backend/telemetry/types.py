@@ -8,7 +8,7 @@ from uuid import UUID
 
 from pydantic import Field, StrictBool, StrictFloat, StrictInt, StrictStr
 
-from backend.api.schemas import CacheStatus, PrivacyTypeCount
+from backend.api.schemas import CacheStatus, EscalationSignal, PrivacyTypeCount
 from backend.contracts import ContractModel, ErrorCode, TaskCategory
 from backend.versions import POLICY_VERSION
 
@@ -68,7 +68,10 @@ class TelemetryRecord(ContractModel):
     input_tokens: Count | None = None
     output_tokens: Count | None = None
     pii_type_counts: tuple[PrivacyTypeCount, ...] = ()
+    escalation_signals: tuple[EscalationSignal, ...] = Field(default=(), max_length=8)
     mock: StrictBool = False
+    # A local answer the user later replaced with a cloud one.
+    superseded: StrictBool = False
     policy_version: Version = POLICY_VERSION
 
 
@@ -91,6 +94,27 @@ class CacheHitRate(ContractModel):
     hit_rate: Positive | None
 
 
+class TokenTotals(ContractModel):
+    """Token counts the runtimes reported; requests without counts are counted separately."""
+
+    local_requests: Count = 0
+    local_input_tokens: Count = 0
+    local_output_tokens: Count = 0
+    local_requests_without_counts: Count = 0
+    # Replaced by the user with a cloud answer; excluded from the local totals.
+    local_requests_escalated_by_user: Count = 0
+    cloud_requests: Count = 0
+    cloud_input_tokens: Count = 0
+    cloud_output_tokens: Count = 0
+    cloud_requests_without_counts: Count = 0
+
+
+class DailyRoutes(ContractModel):
+    day: StrictStr = Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+    local: Count = 0
+    cloud: Count = 0
+
+
 class TelemetrySummary(ContractModel):
     """Aggregate numbers suitable for a lightweight dashboard.
 
@@ -111,3 +135,6 @@ class TelemetrySummary(ContractModel):
     latency_per_task: tuple[PerCategoryLatency, ...]
     cache: CacheHitRate
     retention_days: StrictInt = Field(ge=1)
+    tokens: TokenTotals = Field(default_factory=TokenTotals)
+    escalation_signal_counts: dict[StrictStr, Count] = Field(default_factory=dict)
+    daily_routes: tuple[DailyRoutes, ...] = ()

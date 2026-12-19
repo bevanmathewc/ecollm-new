@@ -457,6 +457,19 @@ class GuardedDispatcher:
                     dispatch_deadline - self.gate.now(),
                     session.budget.remaining_seconds,
                 )
+                # Where the mode may still escalate, local attempts leave the
+                # cloud its own budget; otherwise two slow local models could
+                # spend the whole request and cloud would never be tried.
+                if (
+                    target.route == "local"
+                    and not warm_up
+                    and session.mode
+                    in {ExecutionMode.ASK_BEFORE_CLOUD, ExecutionMode.AUTO_CLOUD}
+                    and self.cloud_model_ids()
+                ):
+                    timeout = min(
+                        timeout, session.budget.remaining_seconds - self._budgets.cloud_seconds
+                    )
                 payload = session.payload
                 if payload is None or timeout <= 0:
                     return self._failure(model_id, ErrorCode.TIMEOUT)

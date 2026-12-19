@@ -20,6 +20,7 @@ from backend.api.schemas import (
     ChatResponse,
     CloudFallbackReason,
     ErrorResponse,
+    EscalationSignal,
     GenerationMetrics,
     HealthResponse,
     MetricsResponse,
@@ -28,6 +29,7 @@ from backend.api.schemas import (
 from backend.broker.classifier import classify_task
 from backend.broker.context import RequestContext, RoutingPlan
 from backend.broker.deadline import DeadlineError
+from backend.broker.escalation import assess_answer, is_long_prompt
 from backend.broker.extensions import Extensions
 from backend.broker.lightgbm_router import LightGBMRouter
 from backend.broker.pending import PendingChat
@@ -66,6 +68,7 @@ _RETRY_LOCAL = _RetryLocal()
 # failed immediately with "unavailable", so every follow-up prompt failed.
 QUEUE_LIMIT = 8
 QUEUE_WAIT_SECONDS = 120.0
+_MENTIONS_JSON = re.compile(r"\bjson\b", re.IGNORECASE)
 
 
 def compose_prompt(request: ChatRequest, *, now: datetime | None = None) -> str:
@@ -85,6 +88,10 @@ def compose_prompt(request: ChatRequest, *, now: datetime | None = None) -> str:
         "Do not mention this unless the question is about the date or time.)"
     )
     directives = constraint_directives(request.constraints)
+    if not request.constraints.requires_json and _MENTIONS_JSON.search(request.prompt):
+        # A typed "as JSON" is checked as JSON, so ask for bare JSON up front.
+        hint = "- If you answer with JSON, output only the raw JSON, with no code fences or prose."
+        directives = f"{directives}\n{hint}" if directives else f"Answer requirements:\n{hint}"
     preamble = f"{header}\n\n{directives}\n" if directives else header
     if not request.history:
         return f"{preamble}\n\n{request.prompt}"
@@ -511,9 +518,7 @@ class ChatOrchestrator:
                 # turn to the code model. Masked here so classification still
                 # only ever sees trusted text; the extra map is discarded below.
                 classified = (
-                    masker.sanitize(request_id, request.prompt)
-                    if request.history
-                    else sanitized
+                    masker.sanitize(request_id, request.prompt) if request.history else sanitized
                 )
             except Exception:
                 return self._error(request_id, ErrorCode.PRIVACY_FAILED)
@@ -580,6 +585,8 @@ class ChatOrchestrator:
             failed_validation = False
             failed_local = False
             best_local: ChatResponse | None = None
+            # First local answer a heuristic flagged; kept as the fallback.
+            weak_local: ChatResponse | None = None
             # A provisional state is kept locally, never inserted in the pending store.
             state: PendingChat | None = None
             cloud_only = request.mode == ExecutionMode.CLOUD_ONLY
@@ -589,15 +596,31 @@ class ChatOrchestrator:
             }
             if cloud_allowed_mode:
                 session._owner_cloud_preferred = self._preferences.cloud_preferred_tasks
+            # The user rejected a local answer: skip local models. A failure is
+            # reported, not answered locally again; the client keeps that answer.
+            user_escalation = request.escalate_from is not None
             prefer_cloud_now = (
                 prefer_cloud
+                and not user_escalation
                 and cloud_allowed_mode
                 and task in self._preferences.cloud_preferred_tasks
                 and self.cloud_ready()
             )
+            # A very long prompt goes to cloud first where the mode allows it;
+            # a failed cloud attempt still falls back to local (see _RETRY_LOCAL).
+            long_prompt_now = (
+                prefer_cloud
+                and not user_escalation
+                and not prefer_cloud_now
+                and cloud_allowed_mode
+                and self.cloud_ready()
+                and CloudFallbackReason.LONG_PROMPT
+                in self.dispatcher.gate.policy.allowed_fallback_reasons
+                and is_long_prompt(request.prompt, task)
+            )
             local_plan = (
                 ()
-                if cloud_only or prefer_cloud_now
+                if cloud_only or user_escalation or prefer_cloud_now or long_prompt_now
                 else tuple(zip(plan.model_ids, plan.manifest_versions, strict=True))
             )
             for model_id, version in local_plan:
@@ -688,6 +711,29 @@ class ChatOrchestrator:
                 )
                 if isinstance(finalized, ErrorResponse):
                     return finalized
+                signals = assess_answer(
+                    finalized.answer,
+                    task=task,
+                    constraints=constraints,
+                    prompt=request.prompt,
+                    truncated=local.truncated,
+                )
+                if signals:
+                    # A flagged answer is never cached. It goes to cloud where the
+                    # mode allows; otherwise it is returned with its flags shown.
+                    # The other local model is not tried: an explicitly chosen
+                    # model must not be silently swapped for another.
+                    weak_local = finalized.model_copy(update={"escalation_signals": signals})
+                    if (
+                        cloud_allowed_mode
+                        and self._cloud_model_id is not None
+                        and self.cloud_ready()
+                        and CloudFallbackReason.WEAK_LOCAL_ANSWER
+                        in self.dispatcher.gate.policy.allowed_fallback_reasons
+                    ):
+                        break
+                    self._completed += 1
+                    return weak_local
                 if (
                     is_cache_eligible
                     and self._cache is not None
@@ -720,6 +766,16 @@ class ChatOrchestrator:
                     return finalized
                 best_local = finalized
                 break
+            escalate_weak = weak_local is not None
+            if weak_local is not None:
+                best_local = weak_local
+            escalation: tuple[EscalationSignal, ...] = (
+                weak_local.escalation_signals
+                if escalate_weak and weak_local is not None
+                else (EscalationSignal.LONG_PROMPT,)
+                if long_prompt_now
+                else ()
+            )
             if request.mode == ExecutionMode.LOCAL_ONLY:
                 return self._error(request_id, last_error)
             if self._cloud_model_id is None or not self.cloud_ready():
@@ -731,8 +787,14 @@ class ChatOrchestrator:
             reason: CloudFallbackReason | None = None
             if cloud_only:
                 reason = CloudFallbackReason.CLOUD_ONLY
+            elif user_escalation:
+                reason = CloudFallbackReason.USER_REQUESTED
             elif prefer_cloud_now:
                 reason = CloudFallbackReason.CLOUD_PREFERRED
+            elif long_prompt_now:
+                reason = CloudFallbackReason.LONG_PROMPT
+            elif escalate_weak:
+                reason = CloudFallbackReason.WEAK_LOCAL_ANSWER
             elif best_local is not None:
                 reason = CloudFallbackReason.CLOUD_PREFERRED
             elif not plan.model_ids and policy.allow_no_local_model_cloud:
@@ -780,6 +842,7 @@ class ChatOrchestrator:
                     expires_at=datetime.now(UTC) + timedelta(seconds=remaining),
                     reason=reason,
                     best_local_answer=best_local.answer if best_local else None,
+                    escalation_signals=escalation,
                     proposal_id=cloud.proposal_id,
                     digest=cloud.digest,
                     mode=cloud.mode,
@@ -797,6 +860,8 @@ class ChatOrchestrator:
                     cloud_target,
                     lease=lease,
                     best_local=best_local,
+                    escalation_signals=escalation,
+                    escalated_from=request.escalate_from,
                 )
                 with self._pending_lock:
                     if len(self._pending) >= self._max_pending:
@@ -812,7 +877,7 @@ class ChatOrchestrator:
                 if best_local:
                     self._completed += 1
                     return best_local
-                if prefer_cloud_now:
+                if prefer_cloud_now or long_prompt_now:
                     # The owner preferred cloud for this task but it failed or
                     # policy refused it (e.g. a hard-blocked identifier): local
                     # generation is always permitted, so answer locally.
@@ -829,6 +894,12 @@ class ChatOrchestrator:
             )
             if isinstance(finalized, ChatResponse):
                 self._completed += 1
+                finalized = finalized.model_copy(
+                    update={
+                        "escalation_signals": escalation,
+                        "escalated_from": request.escalate_from,
+                    }
+                )
             return finalized
         except asyncio.CancelledError:
             raise
@@ -945,6 +1016,12 @@ class ChatOrchestrator:
             )
             if isinstance(finalized, ChatResponse):
                 self._completed += 1
+                finalized = finalized.model_copy(
+                    update={
+                        "escalation_signals": state.escalation_signals,
+                        "escalated_from": state.escalated_from,
+                    }
+                )
             return finalized
         except asyncio.CancelledError:
             raise

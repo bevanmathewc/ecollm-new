@@ -213,6 +213,19 @@ def _schema_valid(value: object, schema: JsonObjectSchema) -> bool:
     )
 
 
+_JSON_FENCE = re.compile(r"\A\s*```(?:json|JSON)?[ \t]*\n(.*?)\n?```\s*\Z", re.DOTALL)
+
+
+def unwrap_json_fence(text: str) -> str:
+    """Body of one Markdown code block wrapping the whole reply; otherwise the text unchanged.
+
+    Models routinely wrap JSON in ```json ... ```. Only a single block spanning
+    the entire reply is unwrapped, so prose around JSON still fails the check.
+    """
+    match = _JSON_FENCE.match(text)
+    return match.group(1) if match else text
+
+
 def validate_response(
     text: str, constraints: ResponseConstraints | None = None
 ) -> ValidationResult:
@@ -240,7 +253,7 @@ def validate_response(
     if spec.requires_json:
         try:
             value = json.loads(
-                text,
+                unwrap_json_fence(text),
                 object_pairs_hook=_object,
                 parse_constant=_reject_constant,
                 parse_float=_finite_float,

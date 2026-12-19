@@ -26,6 +26,22 @@ const version = z.string().min(1).max(128);
 const ms = z.number().finite().nonnegative();
 const nullable = <T extends z.ZodTypeAny>(schema: T) =>
   schema.nullable().optional();
+const escalationSignals = z
+  .array(
+    z.enum([
+      "refusal",
+      "cut_off",
+      "too_short",
+      "repetition",
+      "missing_code",
+      "long_prompt",
+    ]),
+  )
+  .max(8)
+  .optional();
+export type EscalationSignal = NonNullable<
+  z.infer<typeof escalationSignals>
+>[number];
 const success = z
   .object({
     request_id: id,
@@ -99,6 +115,8 @@ const success = z
         })
         .strict(),
     ),
+    escalation_signals: escalationSignals,
+    escalated_from: nullable(id),
   })
   .strict();
 const proposal = z
@@ -113,8 +131,12 @@ const proposal = z
       "no_local_model",
       "cloud_preferred",
       "cloud_only",
+      "weak_local_answer",
+      "long_prompt",
+      "user_requested",
     ]),
     best_local_answer: nullable(z.string().max(64000)),
+    escalation_signals: escalationSignals,
     proposal_id: id,
     digest: z.string().regex(/^[a-f0-9]{64}$/),
     mode: z.literal("ask_before_cloud"),
@@ -344,6 +366,38 @@ const telemetrySummary = z
       })
       .strict(),
     retention_days: z.number().int().positive(),
+    tokens: z
+      .object({
+        local_requests: z.number().int().nonnegative(),
+        local_input_tokens: z.number().int().nonnegative(),
+        local_output_tokens: z.number().int().nonnegative(),
+        local_requests_without_counts: z.number().int().nonnegative(),
+        local_requests_escalated_by_user: z
+          .number()
+          .int()
+          .nonnegative()
+          .optional(),
+        cloud_requests: z.number().int().nonnegative(),
+        cloud_input_tokens: z.number().int().nonnegative(),
+        cloud_output_tokens: z.number().int().nonnegative(),
+        cloud_requests_without_counts: z.number().int().nonnegative(),
+      })
+      .strict()
+      .optional(),
+    escalation_signal_counts: z
+      .record(z.string(), z.number().int().nonnegative())
+      .optional(),
+    daily_routes: z
+      .array(
+        z
+          .object({
+            day: z.string().regex(/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/),
+            local: z.number().int().nonnegative(),
+            cloud: z.number().int().nonnegative(),
+          })
+          .strict(),
+      )
+      .optional(),
   })
   .strict();
 export type TelemetrySummary = z.infer<typeof telemetrySummary>;

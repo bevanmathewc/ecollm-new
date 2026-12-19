@@ -6,7 +6,9 @@ import openapiTS, { astToString } from "openapi-typescript";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 if (process.argv.slice(2).some((value) => value !== "--check")) process.exit(2);
 const result = spawnSync(
-  `${root}.venv/bin/python`,
+  process.platform === "win32"
+    ? `${root}.venv/Scripts/python.exe`
+    : `${root}.venv/bin/python`,
   ["scripts/export_openapi.py"],
   { cwd: root, encoding: "utf8", env: { ...process.env, PYTHONPATH: root } },
 );

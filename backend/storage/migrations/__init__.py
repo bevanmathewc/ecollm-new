@@ -251,4 +251,20 @@ MIGRATIONS = (
             "FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE)",
         ),
     ),
+    Migration(
+        version=12,
+        name="telemetry_escalation_signals",
+        statements=(
+            # Rule names only (e.g. "refusal"), never answer text.
+            "ALTER TABLE telemetry ADD COLUMN escalation_signals_json TEXT NOT NULL DEFAULT '[]'",
+        ),
+    ),
+    Migration(
+        version=13,
+        name="telemetry_superseded_answers",
+        statements=(
+            # Set on a local answer the user escalated: it saved no cloud tokens.
+            "ALTER TABLE telemetry ADD COLUMN superseded INTEGER NOT NULL DEFAULT 0",
+        ),
+    ),
 )

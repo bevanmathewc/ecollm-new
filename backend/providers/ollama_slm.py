@@ -81,6 +81,7 @@ class _Generation(_Upstream):
     eval_duration: StrictInt | None = Field(default=None, ge=0)
     prompt_eval_count: StrictInt | None = Field(default=None, ge=0)
     eval_count: StrictInt | None = Field(default=None, ge=0)
+    done_reason: StrictStr | None = Field(default=None, max_length=32)
 
 
 class OllamaProvider:
@@ -237,6 +238,7 @@ class OllamaProvider:
                     model_version=model.pinned_digest,
                     text=generated.response,
                     latency_ms=elapsed_ms(start),
+                    truncated=generated.done_reason == "length",
                     token_metrics=TokenMetrics(
                         input_tokens=generated.prompt_eval_count,
                         output_tokens=generated.eval_count,

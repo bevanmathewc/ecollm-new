@@ -1567,3 +1567,236 @@ button.small {
   border-radius: 8px;
   resize: vertical;
 }
+
+/* Token-savings dashboard */
+.savings .stat-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+.stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 1px solid #dbe3dc;
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #f7faf8;
+}
+.stat-label {
+  font-size: 0.8125rem;
+  color: #5b6b66;
+}
+.stat-value {
+  font-size: 1.5rem;
+  font-weight: 650;
+  color: #1d2a24;
+  font-variant-numeric: tabular-nums;
+}
+.stat-sub {
+  font-size: 0.75rem;
+  color: #5b6b66;
+}
+.price-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.price-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8125rem;
+  color: #5b6b66;
+}
+.price-row input {
+  width: 9rem;
+}
+.mini-chart {
+  margin: 14px 0 0;
+}
+.mini-chart figcaption {
+  font-size: 0.875rem;
+  font-weight: 600;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.legend {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 400;
+  font-size: 0.8125rem;
+  color: #5b6b66;
+}
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-left: 6px;
+}
+.swatch-local,
+.seg-local {
+  background: #1f8a5c;
+}
+.swatch-cloud,
+.seg-cloud {
+  background: #b8780a;
+}
+.day-bars {
+  display: flex;
+  gap: 6px;
+  align-items: flex-end;
+  height: 120px;
+  border-bottom: 1px solid #cfd8d3;
+}
+.day {
+  flex: 1;
+  max-width: 36px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.day-stack {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+}
+.seg {
+  display: block;
+  width: 100%;
+  min-height: 2px;
+}
+.day-stack .seg:first-child {
+  border-radius: 4px 4px 0 0;
+}
+.day-label {
+  font-size: 0.6875rem;
+  color: #5b6b66;
+  padding-top: 2px;
+}
+.hbars {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.hbars li {
+  display: grid;
+  grid-template-columns: 9.5rem 1fr 2.5rem;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.8125rem;
+}
+.hbar-track {
+  height: 10px;
+}
+.hbar {
+  display: block;
+  height: 100%;
+  background: #1f8a5c;
+  border-radius: 0 4px 4px 0;
+}
+.hbar-value {
+  font-variant-numeric: tabular-nums;
+  color: #1d2a24;
+}
+.pill-warn {
+  background: #fff1e6;
+  border-color: #f0c39a;
+  color: #8a4a12;
+}
+
+.escalate-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.link-button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: #1d6145;
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.nav-active {
+  background: rgb(255 255 255 / 14%);
+}
+.main-layout[hidden] {
+  display: none;
+}
+.analytics-page {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 30px 24px;
+}
+.analytics-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.analytics-heading h1 {
+  margin: 0;
+}
+
+.escalate-button {
+  border: 1px solid #1d6145;
+  border-radius: 8px;
+  padding: 7px 14px;
+  background: #ffffff;
+  color: #1d6145;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.escalate-button:hover:not(:disabled) {
+  background: #e6ece7;
+}
+.escalate-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.analytics-page .dashboard-panel + .dashboard-panel {
+  margin-top: 28px;
+}
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+.dashboard-grid > div {
+  border: 1px solid #dbe3dc;
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #f7faf8;
+}
+.dashboard-grid dt {
+  font-size: 0.8125rem;
+  color: #5b6b66;
+}
+.dashboard-grid dd {
+  margin: 4px 0 0;
+  font-size: 0.9375rem;
+  color: #1d2a24;
+}
+.dashboard-panel .model-usage {
+  padding-left: 1.2rem;
+  font-size: 0.875rem;
+}
