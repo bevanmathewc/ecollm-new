@@ -1715,3 +1715,88 @@ button.small {
   border-color: #f0c39a;
   color: #8a4a12;
 }
+
+.escalate-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.link-button {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: #1d6145;
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.nav-active {
+  background: rgb(255 255 255 / 14%);
+}
+.main-layout[hidden] {
+  display: none;
+}
+.analytics-page {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 30px 24px;
+}
+.analytics-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.analytics-heading h1 {
+  margin: 0;
+}
+
+.escalate-button {
+  border: 1px solid #1d6145;
+  border-radius: 8px;
+  padding: 7px 14px;
+  background: #ffffff;
+  color: #1d6145;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.escalate-button:hover:not(:disabled) {
+  background: #e6ece7;
+}
+.escalate-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.analytics-page .dashboard-panel + .dashboard-panel {
+  margin-top: 28px;
+}
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+.dashboard-grid > div {
+  border: 1px solid #dbe3dc;
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: #f7faf8;
+}
+.dashboard-grid dt {
+  font-size: 0.8125rem;
+  color: #5b6b66;
+}
+.dashboard-grid dd {
+  margin: 4px 0 0;
+  font-size: 0.9375rem;
+  color: #1d2a24;
+}
+.dashboard-panel .model-usage {
+  padding-left: 1.2rem;
+  font-size: 0.875rem;
+}

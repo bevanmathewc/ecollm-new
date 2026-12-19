@@ -101,6 +101,7 @@ def test_complete_default_policy_matrix(
             CloudFallbackReason.VALIDATION_FAILURE,
             CloudFallbackReason.WEAK_LOCAL_ANSWER,
             CloudFallbackReason.LONG_PROMPT,
+            CloudFallbackReason.USER_REQUESTED,
         }
     )
     eligible = route == "local" or (

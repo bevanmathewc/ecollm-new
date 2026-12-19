@@ -241,6 +241,17 @@ the broker cascades to the second.
 **Settings → Routing:** pin a local model per task type (or leave it on *Auto*), and tick
 **Prefer cloud** for task types you want answered by the cloud first.
 
+**Escalate to cloud:** in *Ask first* and *Auto cloud*, the latest local answer has an
+**Escalate to cloud** button. It re-asks the same prompt of the cloud model, masked again and
+still subject to policy; *Ask first* still shows the exact text for approval. Both answers stay
+on screen, but only the cloud one is used as context and saved. If cloud fails or you decline,
+the local answer is kept. ecolm also escalates by itself on visible rules (refusal, cut-off,
+repetition, missing code, too short, very long prompt).
+
+**Analytics** (sidebar): estimated cloud tokens and money saved, answers per day and why
+answers were escalated. Turn on local analytics in Settings → Privacy & storage first. Answers
+you escalate are left out of the savings.
+
 **Settings → Models:**
 
 - Status of each model (active, loaded, installed, not installed) and whether it fits

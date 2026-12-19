@@ -43,7 +43,10 @@ def aggregate(
     for record in rows:
         for signal in record.escalation_signals:
             signal_counts[signal.value] += 1
-        if record.route.value in {"local", "cloud"}:
+        if record.superseded:
+            # The cloud answered this prompt in the end, so nothing was avoided.
+            tokens["local_requests_escalated_by_user"] += 1
+        elif record.route.value in {"local", "cloud"}:
             side = record.route.value
             # Local calendar day, so the chart matches the user's own clock.
             day = datetime.fromtimestamp(record.created_at).strftime("%Y-%m-%d")

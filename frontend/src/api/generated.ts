@@ -844,6 +844,8 @@ export interface components {
         /** ChatRequest */
         ChatRequest: {
             constraints?: components["schemas"]["ResponseConstraints"];
+            /** Escalate From */
+            escalate_from?: string | null;
             /**
              * History
              * @default []
@@ -867,6 +869,8 @@ export interface components {
             cache_provenance?: components["schemas"]["CacheProvenance"] | null;
             /** @default disabled */
             cache_status?: components["schemas"]["CacheStatus"];
+            /** Escalated From */
+            escalated_from?: string | null;
             /**
              * Escalation Signals
              * @default []
@@ -998,7 +1002,7 @@ export interface components {
          * CloudFallbackReason
          * @enum {string}
          */
-        CloudFallbackReason: "local_error" | "validation_failure" | "no_local_model" | "cloud_preferred" | "cloud_only" | "weak_local_answer" | "long_prompt";
+        CloudFallbackReason: "local_error" | "validation_failure" | "no_local_model" | "cloud_preferred" | "cloud_only" | "weak_local_answer" | "long_prompt" | "user_requested";
         /** CloudModelOptions */
         CloudModelOptions: {
             /** Model Id */
@@ -1715,6 +1719,11 @@ export interface components {
              * @default 0
              */
             local_requests?: number;
+            /**
+             * Local Requests Escalated By User
+             * @default 0
+             */
+            local_requests_escalated_by_user?: number;
             /**
              * Local Requests Without Counts
              * @default 0

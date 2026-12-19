@@ -116,6 +116,7 @@ const success = z
         .strict(),
     ),
     escalation_signals: escalationSignals,
+    escalated_from: nullable(id),
   })
   .strict();
 const proposal = z
@@ -132,6 +133,7 @@ const proposal = z
       "cloud_only",
       "weak_local_answer",
       "long_prompt",
+      "user_requested",
     ]),
     best_local_answer: nullable(z.string().max(64000)),
     escalation_signals: escalationSignals,
@@ -370,6 +372,11 @@ const telemetrySummary = z
         local_input_tokens: z.number().int().nonnegative(),
         local_output_tokens: z.number().int().nonnegative(),
         local_requests_without_counts: z.number().int().nonnegative(),
+        local_requests_escalated_by_user: z
+          .number()
+          .int()
+          .nonnegative()
+          .optional(),
         cloud_requests: z.number().int().nonnegative(),
         cloud_input_tokens: z.number().int().nonnegative(),
         cloud_output_tokens: z.number().int().nonnegative(),

@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import sqlite3
 from time import time
+from uuid import UUID
 
 from backend.api.schemas import CacheStatus, EscalationSignal, PrivacyTypeCount
 from backend.contracts import ErrorCode, TaskCategory
@@ -95,12 +96,22 @@ class TelemetryStore:
                 "model_id, model_version, router_type, router_version, outcome, "
                 "error_code, cache_status, total_ms, privacy_ms, routing_ms, "
                 "generation_ms, input_tokens, output_tokens, pii_type_counts_json, "
-                "mock, policy_version, escalation_signals_json FROM telemetry "
+                "mock, policy_version, escalation_signals_json, superseded FROM telemetry "
                 + where
                 + "ORDER BY created_at DESC",
                 params,
             )
             return tuple(_row_to_record(row) for row in cursor.fetchall())
+
+    def mark_superseded(self, request_id: UUID, *, user_id: str | None = None) -> int:
+        """Flag one of this account's own local answers; unknown ids change nothing."""
+        with self._database.write() as connection:
+            cursor = connection.execute(
+                "UPDATE telemetry SET superseded = 1 "
+                "WHERE request_id = ? AND route = 'local' AND user_id IS ?",
+                (str(request_id), user_id),
+            )
+            return int(cursor.rowcount)
 
     def delete_all(self, *, user_id: str | None = None) -> int:
         with self._database.write() as connection:
@@ -143,6 +154,7 @@ def _row_to_record(row: sqlite3.Row | tuple[object, ...]) -> TelemetryRecord:
         mock,
         policy_version,
         signals_json,
+        superseded,
     ) = row
     if schema_version != TELEMETRY_SCHEMA_VERSION:
         raise ValueError("Telemetry schema_version mismatch (stored row)")
@@ -178,6 +190,7 @@ def _row_to_record(row: sqlite3.Row | tuple[object, ...]) -> TelemetryRecord:
         pii_type_counts=pii_counts,
         escalation_signals=tuple(EscalationSignal(item) for item in signal_items),
         mock=bool(mock),
+        superseded=bool(superseded),
         policy_version=_as_str(policy_version, "policy_version"),
     )
 

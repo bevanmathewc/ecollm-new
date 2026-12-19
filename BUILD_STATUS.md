@@ -482,3 +482,13 @@ Expected: first command records the versioned optional asset in `pyproject.toml`
 - UI: escalation/flag chip on answers, reason line in the approval dialog, Analytics "Cloud tokens saved (estimate)" panel. Money is shown only after the owner enters a price (kept in browser localStorage); assumptions shown on screen.
 - Observed (mock/offline only): `pytest` without `--disable-socket`: 17 failed / 1193 passed / 2 errors, the same pre-existing Windows/known set as before. New: `tests/test_escalation.py` 13/13, telemetry round-trip and aggregation tests pass. Vitest 80/80, `tsc --noEmit` clean, `vite build` ok. OpenAPI re-exported, `generated.ts` regenerated (the npm generator hardcodes `.venv/bin/python`; ran its generation step directly).
 - NOT_RUN: real Ollama/cloud escalation walkthrough, desktop exe/installer rebuild with these changes. Signals are heuristics: confident wrong answers are not detected.
+
+## User escalation button and sidebar analytics (2026-12-19)
+
+- `ChatRequest.escalate_from` (ask-first/auto-cloud only, otherwise 422) skips local models and dispatches with reason `user_requested` through the policy gate; ask-first still needs exact-preview approval. Failure or decline never triggers another local generation.
+- Migration 13 adds `telemetry.superseded`; the replaced local answer is excluded from savings, scoped to the same account.
+- UI: button on the latest local answer, both answers shown, the replaced one dropped from context and saved chats. Analytics moved from Settings to its own sidebar page.
+- `generate-api.mjs` now finds the Windows venv.
+- Observed (mock/offline): pytest without `--disable-socket`, run in two parallel parts: 1230 passed, 17 failed, 2 errors, the same failing set as before. Vitest 87/87, `tsc --noEmit` clean, vite build ok.
+- Browser walkthrough (Edge, mock models, temp data folder): auto-cloud escalation, ask-first approval and decline, button hidden in local mode, sidebar analytics, and savings totals excluding the escalated answer.
+- NOT_RUN: escalation with real Ollama models and a real cloud key; Playwright e2e suite.

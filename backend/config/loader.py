@@ -90,6 +90,7 @@ class PolicyConfig(ContractModel):
         CloudFallbackReason.VALIDATION_FAILURE,
         CloudFallbackReason.WEAK_LOCAL_ANSWER,
         CloudFallbackReason.LONG_PROMPT,
+        CloudFallbackReason.USER_REQUESTED,
     )
     allow_no_local_model_cloud: StrictBool = False
     cloud_preferred_categories: tuple[TaskCategory, ...] = ()

@@ -41,6 +41,10 @@ export type Turn = {
   role: "user" | "assistant";
   text: string;
   response?: ChatResponse;
+  // Kept in memory only, so a local answer can be re-asked of cloud.
+  request?: ChatRequest;
+  // Replaced by a cloud answer: still shown, but no longer context or saved.
+  superseded?: boolean;
 };
 
 // Mirrors HISTORY_TURN_LIMIT / HISTORY_CHARACTER_BUDGET in backend/api/schemas.py.
@@ -52,7 +56,7 @@ export const HISTORY_CHARACTER_BUDGET = 12000;
 export function historyFrom(turns: Turn[]): HistoryTurn[] {
   const recent: HistoryTurn[] = [];
   let characters = 0;
-  for (const turn of [...turns].reverse()) {
+  for (const turn of turns.filter((item) => !item.superseded).reverse()) {
     if (recent.length >= HISTORY_TURN_LIMIT) break;
     if (characters + turn.text.length > HISTORY_CHARACTER_BUDGET) break;
     characters += turn.text.length;
@@ -108,8 +112,12 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
   const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
   const [localModels, setLocalModels] = useState<LocalModel[]>([]);
   const [modelChoice, setModelChoice] = useState("");
+  const [view, setView] = useState<"chat" | "analytics">("chat");
+  const [cloudConfigured, setCloudConfigured] = useState(false);
   const [errorAction, setErrorAction] = useState<"cloud" | null>(null);
   const lastRequest = useRef<ChatRequest | null>(null);
+  // Key of the local answer being escalated, until cloud answers or it ends.
+  const escalating = useRef<string | null>(null);
   // Workspace choices are restored once per sign-in before being saved back,
   // so the defaults never overwrite what the account had stored.
   const stateLoaded = useRef(false);
@@ -139,6 +147,9 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
   const bottom = useRef<HTMLDivElement>(null);
   const busy = phase !== "idle";
   const locked = busy || pending !== null;
+  const canEscalate = mode === "ask_before_cloud" || mode === "auto_cloud";
+  // Mock sessions have a built-in synthetic cloud that is not listed here.
+  const cloudReady = cloudConfigured || health?.mode === "mock";
 
   useEffect(() => {
     turnsRef.current = turns;
@@ -222,6 +233,8 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
     stateLoaded.current = false;
     generation.current++;
     pendingRef.current = null;
+    escalating.current = null;
+    setView("chat");
     setPending(null);
     setTurns([]);
     setSaved([]);
@@ -287,6 +300,17 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
     if (connection === "ready" && signedIn) void refreshModels();
   }, [connection, signedIn, refreshModels, settingsTab]);
 
+  useEffect(() => {
+    if (connection !== "ready" || !signedIn) return;
+    void api
+      .getCloudDestinations()
+      .then((data) => {
+        if (mounted.current)
+          setCloudConfigured(data.destinations.some((item) => item.ready));
+      })
+      .catch(() => undefined);
+  }, [api, connection, signedIn, settingsTab]);
+
   // Persist workspace choices (never message text) for the next sign-in.
   useEffect(() => {
     if (!signedIn || !stateLoaded.current) return;
@@ -335,14 +359,20 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
     setPending(proposal);
   };
   const appendAnswer = (response: ChatResponse) => {
+    const replaced = response.route === "cloud" ? escalating.current : null;
+    escalating.current = null;
+    const request = lastRequest.current;
     setTurns((previous) => {
       const next: Turn[] = [
-        ...previous,
+        ...previous.map((item) =>
+          item.key === replaced ? { ...item, superseded: true } : item,
+        ),
         {
           key: `${response.request_id}-assistant`,
           role: "assistant",
           text: response.answer,
           response,
+          ...(request ? { request } : {}),
         },
       ];
       void persist(next);
@@ -351,7 +381,8 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
   };
   // Saving is a side effect of a completed exchange, never a precondition for
   // showing it: a storage failure must not lose the answer on screen.
-  const persist = (all: Turn[]) => {
+  const persist = (turnsToSave: Turn[]) => {
+    const all = turnsToSave.filter((item) => !item.superseded);
     if (!savingEnabled || all.length === 0) return;
     void api
       .saveConversation(
@@ -379,6 +410,8 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
       const messages = await api.readConversation(id);
       if (!mounted.current || messages.length === 0) return;
       generation.current++;
+      escalating.current = null;
+      setView("chat");
       setConversationId(id);
       setTurns(
         messages.map((item, index) => ({
@@ -414,14 +447,24 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
       setNotice("");
     } else {
       updatePending(null);
-      setNotice("Cloud request declined. Your message was not sent onward.");
+      setNotice(
+        escalating.current
+          ? "Cloud request declined. Your local answer is kept."
+          : "Cloud request declined. Your message was not sent onward.",
+      );
+      escalating.current = null;
     }
   }
 
   function fail(failure: unknown) {
     const problem =
       failure instanceof ApiError ? failure : new ApiError("network");
-    setError(problem.message);
+    setError(
+      escalating.current
+        ? `${problem.message} Your local answer is kept.`
+        : problem.message,
+    );
+    escalating.current = null;
     setErrorAction(
       mode !== "local_only" &&
         ["unavailable", "policy_blocked"].includes(problem.code)
@@ -436,6 +479,7 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
     if (!message || message.length > 8000 || locked) return;
     const current = ++generation.current;
     const history = historyFrom(turnsRef.current);
+    escalating.current = null;
     setError("");
     setErrorAction(null);
     setNotice("");
@@ -479,6 +523,36 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
       };
       lastRequest.current = body;
       const outcome = await api.chat(body, controller.signal);
+      if (!mounted.current || generation.current !== current) {
+        if (outcome.status === "approval_required")
+          await cancelProposal(outcome);
+        return;
+      }
+      receive(outcome);
+    } catch (failure) {
+      if (mounted.current && generation.current === current) fail(failure);
+    } finally {
+      controllers.current.delete(controller);
+      if (mounted.current && generation.current === current) setPhase("idle");
+    }
+  }
+
+  /** Re-ask the prompt behind a local answer of cloud; the gate still decides. */
+  async function escalate(turn: Turn) {
+    if (!turn.request || !turn.response || locked || !canEscalate) return;
+    const current = ++generation.current;
+    escalating.current = turn.key;
+    setError("");
+    setErrorAction(null);
+    setNotice("");
+    setPhase("sending");
+    const controller = new AbortController();
+    controllers.current.add(controller);
+    try {
+      const outcome = await api.chat(
+        { ...turn.request, mode, escalate_from: turn.response.request_id },
+        controller.signal,
+      );
       if (!mounted.current || generation.current !== current) {
         if (outcome.status === "approval_required")
           await cancelProposal(outcome);
@@ -545,7 +619,12 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
     if (!proposal) return;
     pendingRef.current = null;
     setPending(null);
-    setError("Approval expired. Send another message to try again.");
+    setError(
+      escalating.current
+        ? "Approval expired. Your local answer is kept."
+        : "Approval expired. Send another message to try again.",
+    );
+    escalating.current = null;
     setNotice("");
     void cancelProposal(proposal);
     input.current?.focus();
@@ -553,6 +632,8 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
 
   function clear() {
     generation.current++;
+    escalating.current = null;
+    setView("chat");
     if (pendingRef.current) void cancelProposal(pendingRef.current);
     updatePending(null);
     setTurns([]);
@@ -609,6 +690,15 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
           aria-haspopup="dialog"
         >
           <span aria-hidden="true">▤</span> Models
+        </button>
+        <button
+          className={
+            view === "analytics" ? "nav-button nav-active" : "nav-button"
+          }
+          onClick={() => setView("analytics")}
+          aria-current={view === "analytics" ? "page" : undefined}
+        >
+          <span aria-hidden="true">◔</span> Analytics
         </button>
         {savingEnabled && (
           <nav className="saved-list" aria-label="Saved conversations">
@@ -667,7 +757,11 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
         <header className="topbar">
           <div>
             <span className="subtle">Workspace /</span>{" "}
-            {turns.length > 0 ? "Conversation" : "New conversation"}
+            {view === "analytics"
+              ? "Analytics"
+              : turns.length > 0
+                ? "Conversation"
+                : "New conversation"}
           </div>
           <div className="topbar-actions">
             <div className="connection">
@@ -705,7 +799,23 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
             </button>
           </div>
         </header>
-        <div className="main-layout">
+        {view === "analytics" && (
+          <section className="analytics-page" aria-label="Analytics">
+            <div className="analytics-heading">
+              <h1>Analytics</h1>
+              <button className="quiet" onClick={() => setView("chat")}>
+                Back to chat
+              </button>
+            </div>
+            <Dashboard
+              key={configOpen ? "settings-open" : "settings-closed"}
+              api={api}
+              connection={connection}
+              onOpenPrivacy={() => setSettingsTab("privacy")}
+            />
+          </section>
+        )}
+        <div className="main-layout" hidden={view !== "chat"}>
           <section className="chat-area" aria-label="Local chat">
             <div className="demo-banner">
               <span className="pill">
@@ -775,6 +885,31 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
                             <Markdown text={turn.text} />
                           </article>
                         )}
+                        {canEscalate &&
+                          index === turns.length - 1 &&
+                          turn.response?.route === "local" &&
+                          turn.request && (
+                            <div className="escalate-row">
+                              <button
+                                type="button"
+                                className="escalate-button"
+                                onClick={() => void escalate(turn)}
+                                disabled={locked || !cloudReady}
+                                title="Not satisfied? Ask the cloud model the same question. Personal details are masked first."
+                              >
+                                Escalate to cloud
+                              </button>
+                              {!cloudReady && (
+                                <button
+                                  type="button"
+                                  className="link-button"
+                                  onClick={() => setSettingsTab("cloud")}
+                                >
+                                  Set up cloud in Settings
+                                </button>
+                              )}
+                            </div>
+                          )}
                       </li>
                     ),
                   )}
@@ -785,7 +920,9 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
                   <span className="spinner" aria-hidden="true" />
                   <p>
                     {phase === "sending"
-                      ? "Working through the local broker…"
+                      ? escalating.current
+                        ? "Asking the cloud model…"
+                        : "Working through the local broker…"
                       : "Finishing your decision…"}
                   </p>
                 </div>
@@ -1024,7 +1161,6 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
                 <MaskTermsPanel api={api} connection={connection} />
               </>
             ),
-            analytics: <Dashboard api={api} connection={connection} />,
             account: authUser?.authenticated ? (
               <AccountPanel
                 api={api}

@@ -6,7 +6,6 @@ export type SettingsTab =
   | "cloud"
   | "models"
   | "privacy"
-  | "analytics"
   | "account";
 
 const tabs: { id: SettingsTab; label: string }[] = [
@@ -15,7 +14,6 @@ const tabs: { id: SettingsTab; label: string }[] = [
   { id: "cloud", label: "Cloud" },
   { id: "models", label: "Models" },
   { id: "privacy", label: "Privacy & storage" },
-  { id: "analytics", label: "Analytics" },
   { id: "account", label: "Account" },
 ];
 

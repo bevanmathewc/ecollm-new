@@ -31,9 +31,13 @@ export function Answer({
           </span>
         )}
         <span className="pill subtle-pill">{result.route}</span>
-        <span className="pill subtle-pill">
-          {result.reason.replaceAll("_", " ")}
-        </span>
+        {result.reason === "user_requested" ? (
+          <span className="pill pill-accent">Escalated by you</span>
+        ) : (
+          <span className="pill subtle-pill">
+            {result.reason.replaceAll("_", " ")}
+          </span>
+        )}
         {Boolean(result.escalation_signals?.length) && (
           <span
             className={

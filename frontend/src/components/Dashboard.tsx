@@ -6,8 +6,10 @@ type Status = "idle" | "loading" | "refreshing" | "error" | "ready";
 export function Dashboard({
   api,
   connection,
+  onOpenPrivacy,
 }: {
   api: ChatApi;
+  onOpenPrivacy?: () => void;
   connection: "checking" | "ready" | "offline";
 }) {
   const [summary, setSummary] = useState<TelemetrySummary | null>(null);
@@ -86,6 +88,11 @@ export function Dashboard({
           Opt in via <strong>persistent analytics</strong> to see route, latency
           and cache numbers over your recent chats. Nothing is sent off-device.
         </p>
+        {onOpenPrivacy && (
+          <button className="quiet small" onClick={onOpenPrivacy}>
+            Open privacy settings
+          </button>
+        )}
       </section>
     );
   }
@@ -188,6 +195,7 @@ const SIGNAL_LABELS: Record<string, string> = {
   repetition: "Repeated itself",
   missing_code: "No code returned",
   long_prompt: "Very long prompt",
+  user_requested: "Escalated by you",
 };
 
 /** Estimated cloud tokens avoided. Counts only; no prompt or answer text is involved. */
@@ -222,9 +230,11 @@ function Savings({ summary }: { summary: TelemetrySummary }) {
     }
   }
 
-  const signals = Object.entries(summary.escalation_signal_counts ?? {}).sort(
-    (a, b) => b[1] - a[1],
-  );
+  const byUser = tokens.local_requests_escalated_by_user ?? 0;
+  const signals = [
+    ...Object.entries(summary.escalation_signal_counts ?? {}),
+    ...(byUser > 0 ? [["user_requested", byUser] as [string, number]] : []),
+  ].sort((a, b) => b[1] - a[1]);
   const maxSignal = Math.max(1, ...signals.map(([, count]) => count));
   const days = (summary.daily_routes ?? []).slice(-14);
   const maxDay = Math.max(1, ...days.map((day) => day.local + day.cloud));
@@ -299,8 +309,10 @@ function Savings({ summary }: { summary: TelemetrySummary }) {
         local model did. Tokenizers differ, so treat this as approximate. Token
         counts come from the runtimes; the price is yours to enter and is kept
         only in this browser.
+        {byUser > 0 &&
+          ` ${byUser} local ${byUser === 1 ? "answer" : "answers"} you escalated to cloud left out: nothing was saved.`}
         {tokens.local_requests_without_counts > 0 &&
-          ` ${tokens.local_requests_without_counts} local answers had no token counts (for example cache hits) and are not included.`}
+          ` ${tokens.local_requests_without_counts} local ${tokens.local_requests_without_counts === 1 ? "answer" : "answers"} without token counts (for example cache hits) not included.`}
       </p>
 
       {days.length > 0 && (
@@ -368,7 +380,8 @@ function Savings({ summary }: { summary: TelemetrySummary }) {
           </ul>
         )}
         <p className="field-note">
-          Rule-based checks, not judgements of correctness.
+          Rule-based checks and your own escalations, not judgements of
+          correctness.
         </p>
       </figure>
     </section>

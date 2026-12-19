@@ -65,6 +65,9 @@ class ChatRequest(ContractModel):
     # Owner override: try this eligible local model first. Unknown/ineligible
     # ids are ignored (rules still decide); it never bypasses the policy gate.
     preferred_model_id: Identifier | None = None
+    # The local answer the user rejected. Asks for cloud instead of local; the
+    # policy gate, and approval in ask-first mode, still apply.
+    escalate_from: UUID | None = None
 
     @field_validator("prompt")
     @classmethod
@@ -72,6 +75,15 @@ class ChatRequest(ContractModel):
         if not value.strip():
             raise ValueError("prompt must contain non-whitespace characters")
         return value
+
+    @model_validator(mode="after")
+    def escalation_needs_escalating_mode(self) -> Self:
+        if self.escalate_from is not None and self.mode not in {
+            ExecutionMode.ASK_BEFORE_CLOUD,
+            ExecutionMode.AUTO_CLOUD,
+        }:
+            raise ValueError("escalation requires ask-first or auto-cloud mode")
+        return self
 
     @model_validator(mode="after")
     def bound_history_size(self) -> Self:
@@ -92,6 +104,8 @@ class CloudFallbackReason(StrEnum):
     # Labelled heuristics, not proof the answer was wrong (see broker/escalation.py).
     WEAK_LOCAL_ANSWER = "weak_local_answer"
     LONG_PROMPT = "long_prompt"
+    # The user pressed "Escalate to cloud" on a local answer.
+    USER_REQUESTED = "user_requested"
 
 
 class EscalationSignal(StrEnum):
@@ -164,6 +178,7 @@ class ChatResponse(ContractModel):
     mock: StrictBool = False
     generation_metrics: GenerationMetrics | None = None
     escalation_signals: tuple[EscalationSignal, ...] = Field(default=(), max_length=8)
+    escalated_from: UUID | None = None
 
     @model_validator(mode="after")
     def validate_cache_provenance(self) -> Self:

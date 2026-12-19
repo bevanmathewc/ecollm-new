@@ -3,6 +3,7 @@
 import asyncio
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, NoReturn, SupportsIndex
+from uuid import UUID
 
 from backend.api.schemas import ChatResponse, EscalationSignal, ResponseTimings
 from backend.broker.context import RequestContext
@@ -27,6 +28,7 @@ class PendingChat:
     lease: RosterLease | None = None
     best_local: ChatResponse | None = None
     escalation_signals: tuple[EscalationSignal, ...] = ()
+    escalated_from: UUID | None = None
     timer: asyncio.TimerHandle | None = None
 
     @property

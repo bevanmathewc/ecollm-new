@@ -70,6 +70,8 @@ class TelemetryRecord(ContractModel):
     pii_type_counts: tuple[PrivacyTypeCount, ...] = ()
     escalation_signals: tuple[EscalationSignal, ...] = Field(default=(), max_length=8)
     mock: StrictBool = False
+    # A local answer the user later replaced with a cloud one.
+    superseded: StrictBool = False
     policy_version: Version = POLICY_VERSION
 
 
@@ -99,6 +101,8 @@ class TokenTotals(ContractModel):
     local_input_tokens: Count = 0
     local_output_tokens: Count = 0
     local_requests_without_counts: Count = 0
+    # Replaced by the user with a cloud answer; excluded from the local totals.
+    local_requests_escalated_by_user: Count = 0
     cloud_requests: Count = 0
     cloud_input_tokens: Count = 0
     cloud_output_tokens: Count = 0

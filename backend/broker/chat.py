@@ -596,8 +596,12 @@ class ChatOrchestrator:
             }
             if cloud_allowed_mode:
                 session._owner_cloud_preferred = self._preferences.cloud_preferred_tasks
+            # The user rejected a local answer: skip local models. A failure is
+            # reported, not answered locally again; the client keeps that answer.
+            user_escalation = request.escalate_from is not None
             prefer_cloud_now = (
                 prefer_cloud
+                and not user_escalation
                 and cloud_allowed_mode
                 and task in self._preferences.cloud_preferred_tasks
                 and self.cloud_ready()
@@ -606,6 +610,7 @@ class ChatOrchestrator:
             # a failed cloud attempt still falls back to local (see _RETRY_LOCAL).
             long_prompt_now = (
                 prefer_cloud
+                and not user_escalation
                 and not prefer_cloud_now
                 and cloud_allowed_mode
                 and self.cloud_ready()
@@ -615,7 +620,7 @@ class ChatOrchestrator:
             )
             local_plan = (
                 ()
-                if cloud_only or prefer_cloud_now or long_prompt_now
+                if cloud_only or user_escalation or prefer_cloud_now or long_prompt_now
                 else tuple(zip(plan.model_ids, plan.manifest_versions, strict=True))
             )
             for model_id, version in local_plan:
@@ -782,6 +787,8 @@ class ChatOrchestrator:
             reason: CloudFallbackReason | None = None
             if cloud_only:
                 reason = CloudFallbackReason.CLOUD_ONLY
+            elif user_escalation:
+                reason = CloudFallbackReason.USER_REQUESTED
             elif prefer_cloud_now:
                 reason = CloudFallbackReason.CLOUD_PREFERRED
             elif long_prompt_now:
@@ -854,6 +861,7 @@ class ChatOrchestrator:
                     lease=lease,
                     best_local=best_local,
                     escalation_signals=escalation,
+                    escalated_from=request.escalate_from,
                 )
                 with self._pending_lock:
                     if len(self._pending) >= self._max_pending:
@@ -886,8 +894,12 @@ class ChatOrchestrator:
             )
             if isinstance(finalized, ChatResponse):
                 self._completed += 1
-                if escalation:
-                    finalized = finalized.model_copy(update={"escalation_signals": escalation})
+                finalized = finalized.model_copy(
+                    update={
+                        "escalation_signals": escalation,
+                        "escalated_from": request.escalate_from,
+                    }
+                )
             return finalized
         except asyncio.CancelledError:
             raise
@@ -1004,10 +1016,12 @@ class ChatOrchestrator:
             )
             if isinstance(finalized, ChatResponse):
                 self._completed += 1
-                if state.escalation_signals:
-                    finalized = finalized.model_copy(
-                        update={"escalation_signals": state.escalation_signals}
-                    )
+                finalized = finalized.model_copy(
+                    update={
+                        "escalation_signals": state.escalation_signals,
+                        "escalated_from": state.escalated_from,
+                    }
+                )
             return finalized
         except asyncio.CancelledError:
             raise

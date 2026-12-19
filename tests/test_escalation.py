@@ -3,25 +3,32 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Literal
+from uuid import UUID
 
 import pytest
+from pydantic import ValidationError
 
 from backend.api.schemas import (
+    ApprovalRequest,
     ApprovalRequiredResponse,
+    CancelledResponse,
     ChatRequest,
     ChatResponse,
+    ErrorResponse,
     EscalationSignal,
 )
 from backend.broker.escalation import LONG_PROMPT_CHARS, assess_answer, is_long_prompt
 from backend.broker.orchestrator import build_mock_broker
+from backend.broker.policy_gate import PolicyGate
 from backend.broker.validators import (
     ResponseConstraints,
     ResponseFormat,
     unwrap_json_fence,
     validate_response,
 )
-from backend.config.loader import ComputeBudgets
-from backend.contracts import ExecutionMode, TaskCategory
+from backend.config.loader import ComputeBudgets, PolicyConfig
+from backend.contracts import ErrorCode, ExecutionMode, TaskCategory
 from backend.providers.mock import MockModel
 
 PLAIN = ResponseConstraints()
@@ -198,3 +205,98 @@ def test_slow_local_models_leave_time_for_cloud() -> None:
         assert outcome.route == "cloud" and outcome.reason == "local_error"
 
     asyncio.run(scenario())
+
+
+LOCAL_ID = UUID("f18ec088-906b-47fe-aef1-057588e2ea2d")
+
+
+def test_user_escalation_skips_local_and_needs_an_escalating_mode() -> None:
+    async def scenario() -> None:
+        broker = build_mock_broker()
+        outcome = await broker.chat(
+            ChatRequest(
+                prompt="What is a synthetic widget?",
+                mode=ExecutionMode.AUTO_CLOUD,
+                escalate_from=LOCAL_ID,
+            )
+        )
+        assert isinstance(outcome, ChatResponse)
+        assert outcome.route == "cloud" and outcome.reason == "user_requested"
+        assert outcome.escalated_from == LOCAL_ID
+        counts = broker.test_call_counts
+        assert counts.get("mock-general", 0) == counts.get("mock-specialist", 0) == 0
+
+    asyncio.run(scenario())
+    for mode in (ExecutionMode.LOCAL_ONLY, ExecutionMode.CLOUD_ONLY):
+        with pytest.raises(ValidationError):
+            ChatRequest(prompt="Synthetic", mode=mode, escalate_from=LOCAL_ID)
+
+
+@pytest.mark.parametrize("decision", ["approve", "decline"])
+def test_user_escalation_in_ask_mode_needs_exact_approval(
+    decision: Literal["approve", "decline"],
+) -> None:
+    async def scenario() -> None:
+        broker = build_mock_broker()
+        ask = await broker.chat(
+            ChatRequest(
+                prompt="Tell me about STU-1234-5678",
+                mode=ExecutionMode.ASK_BEFORE_CLOUD,
+                escalate_from=LOCAL_ID,
+            )
+        )
+        assert isinstance(ask, ApprovalRequiredResponse)
+        assert ask.reason == "user_requested" and ask.proposal_id is not None
+        assert "STU-1234-5678" not in ask.sanitized_preview
+        assert sum(broker.test_call_counts.values()) == 0
+        approve = decision == "approve"
+        done = await broker.approval(
+            ask.request_id,
+            ApprovalRequest(
+                proposal_id=ask.proposal_id,
+                decision=decision,
+                sanitized_preview=ask.sanitized_preview if approve else None,
+                digest=ask.digest if approve else None,
+            ),
+        )
+        if approve:
+            assert isinstance(done, ChatResponse) and done.route == "cloud"
+            assert done.escalated_from == LOCAL_ID
+        else:
+            assert isinstance(done, CancelledResponse)
+            assert sum(broker.test_call_counts.values()) == 0
+
+    asyncio.run(scenario())
+
+
+def test_user_escalation_failure_or_hard_block_never_answers_locally() -> None:
+    async def scenario() -> None:
+        failing = build_mock_broker(
+            model_overrides={
+                "mock-cloud": MockModel(
+                    response="x", version="synthetic-cloud-v1", failure=ErrorCode.UNAVAILABLE
+                )
+            }
+        )
+        blocked = build_mock_broker(gate=PolicyGate(_blocking_policy()))
+        for broker, code in (
+            (failing, ErrorCode.UNAVAILABLE),
+            (blocked, ErrorCode.POLICY_BLOCKED),
+        ):
+            outcome = await broker.chat(
+                ChatRequest(
+                    prompt="Tell me about STU-1234-5678",
+                    mode=ExecutionMode.AUTO_CLOUD,
+                    escalate_from=LOCAL_ID,
+                )
+            )
+            assert isinstance(outcome, ErrorResponse) and outcome.error_code == code
+            counts = broker.test_call_counts
+            assert counts.get("mock-general", 0) == counts.get("mock-specialist", 0) == 0
+        assert blocked.test_call_counts.get("mock-cloud", 0) == 0
+
+    asyncio.run(scenario())
+
+
+def _blocking_policy() -> PolicyConfig:
+    return PolicyConfig(hard_block_entity_types=("SYNTHETIC_STUDENT_ID",))

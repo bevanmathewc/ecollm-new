@@ -36,7 +36,7 @@ describe("Token savings", () => {
     expect(screen.getByText("75% of answers")).toBeInTheDocument();
     expect(screen.getByText("set a cloud price below")).toBeInTheDocument();
     expect(
-      screen.getByText(/1 local answers had no token counts/),
+      screen.getByText(/1 local answer without token counts/),
     ).toBeInTheDocument();
     expect(screen.getByText("Refused or unsure")).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText(/per 1M input/), "1");
