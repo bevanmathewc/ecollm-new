@@ -252,6 +252,8 @@ repetition, missing code, too short, very long prompt).
 answers were escalated. Turn on local analytics in Settings → Privacy & storage first. Answers
 you escalate are left out of the savings.
 
+**Dark mode:** the moon/sun button in the top bar. ecolm remembers the choice on this device.
+
 **Settings → Models:**
 
 - Status of each model (active, loaded, installed, not installed) and whether it fits

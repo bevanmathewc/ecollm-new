@@ -24,7 +24,9 @@ const summary: TelemetrySummary = {
 };
 
 describe("Token savings", () => {
-  beforeEach(() => window.localStorage.clear());
+  beforeEach(() => {
+    document.cookie = "ecolm_cloud_price=; Max-Age=0; Path=/";
+  });
 
   it("shows avoided tokens and only estimates money once a price is set", async () => {
     const api = fakeApi();

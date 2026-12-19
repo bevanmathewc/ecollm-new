@@ -117,6 +117,51 @@ def test_unknown_forged_or_malformed_output_tokens_are_withheld(unknown: str) ->
     assert not inspection.restored
 
 
+@pytest.mark.parametrize(
+    ("template", "expected"),
+    [
+        ("Ask {single}.", "Ask STU-1234-5678."),
+        ("Ask {bare} now", "Ask STU-1234-5678 now"),
+        ("Ask [{single}.", "Ask STU-1234-5678."),
+        ("Ask {escaped}.", "Ask STU-1234-5678."),
+        ("Ask (see {single}) and [see {bare}]", "Ask (see STU-1234-5678) and [see STU-1234-5678]"),
+        ("[see {single}]", "[see STU-1234-5678]"),
+        ("**{single}**'s", "**STU-1234-5678**'s"),
+        ("{exact} and {single}", "STU-1234-5678 and STU-1234-5678"),
+    ],
+)
+def test_lightly_damaged_own_tokens_are_restored(template: str, expected: str) -> None:
+    request_id = uuid4()
+    analyzer = FixtureAnalyzer()
+    result = Sanitizer(analyzer).sanitize(request_id, "STU-1234-5678")
+    exact = result.placeholders.tokens[0]
+    answer = template.format(
+        exact=exact, single=exact[1:-1], bare=exact[2:-2], escaped=exact.replace("_", r"\_")
+    )
+    inspection = OutputInspector(analyzer).inspect(request_id, answer, result.placeholders)
+    assert inspection.answer == expected
+    assert inspection.restored and not inspection.warning and not inspection.cache_eligible
+
+
+def test_damaged_tokens_restore_the_right_entry_and_never_a_foreign_or_unknown_one() -> None:
+    analyzer = FixtureAnalyzer()
+    request_id = uuid4()
+    values = [f"STU-1234-{n:04d}" for n in range(1, 13)]
+    result = Sanitizer(analyzer).sanitize(request_id, " ".join(values))
+    tokens = result.placeholders.tokens
+    damaged = " ".join(token[2:-2] for token in tokens)
+    inspector = OutputInspector(analyzer)
+    restored = inspector.inspect(request_id, damaged, result.placeholders)
+    assert restored.answer == " ".join(values)
+    # Our namespace with an entry that does not exist fails closed.
+    unknown = tokens[0][1:-1].replace("_1]", "_99]")
+    assert inspector.inspect(request_id, unknown, result.placeholders).warning
+    # Another request's token is never restored from this map.
+    foreign = Sanitizer(analyzer).sanitize(uuid4(), "EMP-8765-4321").placeholders.tokens[0]
+    seen = inspector.inspect(request_id, foreign[1:-1], result.placeholders)
+    assert "EMP-8765-4321" not in seen.answer and "STU-" not in seen.answer
+
+
 def test_foreign_request_tokens_never_restore_using_current_map() -> None:
     analyzer = FixtureAnalyzer()
     first = Sanitizer(analyzer).sanitize(uuid4(), "STU-1234-5678")

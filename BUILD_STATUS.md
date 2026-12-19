@@ -492,3 +492,12 @@ Expected: first command records the versioned optional asset in `pyproject.toml`
 - Observed (mock/offline): pytest without `--disable-socket`, run in two parallel parts: 1230 passed, 17 failed, 2 errors, the same failing set as before. Vitest 87/87, `tsc --noEmit` clean, vite build ok.
 - Browser walkthrough (Edge, mock models, temp data folder): auto-cloud escalation, ask-first approval and decline, button hidden in local mode, sidebar analytics, and savings totals excluding the escalated answer.
 - NOT_RUN: escalation with real Ollama models and a real cloud key; Playwright e2e suite.
+
+## Dark mode and damaged-placeholder repair (2026-12-19)
+
+- Dark mode: toggle in the top bar, light by default. All colours use CSS `light-dark()`; light values unchanged. The choice is a one-year cookie, because the desktop app uses a new port (and so empty localStorage) on every start. The analytics cloud price moved to a cookie for the same reason.
+- `placeholder_map._repair`: this request's own tokens are put back into exact form when a model drops brackets or Markdown-escapes them, before output inspection and restoration. It needs the intact random namespace, so forged or foreign tokens are never repaired, and unknown entry numbers still fail closed. A token whose namespace the model corrupts cannot be restored.
+- Observed (mock/offline): pytest without `--disable-socket`, in two parallel parts: 1239 passed, 17 failed, 2 errors (the same counts and test areas as before). Vitest 89/89, `tsc --noEmit` clean, vite build ok.
+- Browser walkthrough (Edge, mock models): no visible text below 4.5:1 contrast on any dark screen checked (login, chat, approval dialog, six settings tabs, analytics); theme and price kept on a different port.
+- Known, not changed: in light mode some small grey text is 3.1-4.4:1.
+- NOT_RUN: damaged placeholders from a real model, the desktop exe/installer with these changes, Playwright e2e suite.

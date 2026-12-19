@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readChoice, saveChoice } from "../localChoice";
 import type { ChatApi, TelemetrySummary } from "../api/client";
 
 type Status = "idle" | "loading" | "refreshing" | "error" | "ready";
@@ -165,12 +166,12 @@ export function Dashboard({
   );
 }
 
-const PRICE_KEY = "ecolm.cloudPricePerMillion";
+const PRICE_KEY = "ecolm_cloud_price";
 type Price = { input: string; output: string };
 
 function loadPrice(): Price {
   try {
-    const raw = window.localStorage.getItem(PRICE_KEY);
+    const raw = readChoice(PRICE_KEY);
     const parsed = raw ? (JSON.parse(raw) as Partial<Price>) : {};
     return {
       input: typeof parsed.input === "string" ? parsed.input : "",
@@ -223,11 +224,7 @@ function Savings({ summary }: { summary: TelemetrySummary }) {
   function update(field: keyof Price, value: string) {
     const next = { ...price, [field]: value };
     setPrice(next);
-    try {
-      window.localStorage.setItem(PRICE_KEY, JSON.stringify(next));
-    } catch {
-      /* Storage unavailable: the estimate still works for this view. */
-    }
+    saveChoice(PRICE_KEY, JSON.stringify(next));
   }
 
   const byUser = tokens.local_requests_escalated_by_user ?? 0;
@@ -308,7 +305,7 @@ function Savings({ summary }: { summary: TelemetrySummary }) {
         Estimate: assumes a cloud model would use about as many tokens as the
         local model did. Tokenizers differ, so treat this as approximate. Token
         counts come from the runtimes; the price is yours to enter and is kept
-        only in this browser.
+        only on this device.
         {byUser > 0 &&
           ` ${byUser} local ${byUser === 1 ? "answer" : "answers"} you escalated to cloud left out: nothing was saved.`}
         {tokens.local_requests_without_counts > 0 &&

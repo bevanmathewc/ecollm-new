@@ -44,6 +44,31 @@ class PlaceholderMap:
             self._values[token] = value
         return self._reverse[key]
 
+    def _repair(self, text: str) -> str:
+        """Put this request's own tokens back into exact form after light model damage.
+
+        Small models drop brackets or Markdown-escape underscores. The random
+        namespace must survive intact, so a forged, foreign or guessed token can
+        never be repaired into a valid one.
+        """
+
+        def fix(match: re.Match[str]) -> str:
+            left, right = match["left"].count("["), match["right"].count("]")
+            kind = match["kind"].replace("\\", "")
+            token = f"[[PII_{self._namespace}_{kind}_{match['number']}]]"
+            # "[see [PII_..]]" and "[see PII_..]": that last bracket is the text's own.
+            own = "]" if (left, right) in {(1, 2), (0, 1)} else ""
+            return token + own
+
+        return re.sub(
+            r"(?P<left>(?:\\?\[){0,2})PII\\?_"
+            + self._namespace
+            + r"\\?_(?P<kind>[A-Z](?:[A-Z]|\\?_){0,126}?)\\?_(?P<number>[1-9][0-9]*)(?![0-9])"
+            + r"(?P<right>(?:\\?\]){0,2})",
+            fix,
+            text,
+        )
+
     def _validate(self, request_id: UUID, text: str) -> None:
         if request_id != self._request_id or self._closed:
             raise PrivacyError("Placeholder map is unavailable for this request")
@@ -54,10 +79,12 @@ class PlaceholderMap:
             raise PrivacyError("Output contains unknown placeholder tokens")
 
     def text_for_scan(self, request_id: UUID, text: str) -> str:
+        text = self._repair(text)
         self._validate(request_id, text)
         return _TOKEN.sub(lambda match: " " * len(match.group()), text)
 
     def restore(self, request_id: UUID, text: str) -> tuple[str, bool]:
+        text = self._repair(text)
         self._validate(request_id, text)
         found = bool(_TOKEN.search(text))
         return _TOKEN.sub(lambda match: self._values[match.group()], text), found

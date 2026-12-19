@@ -26,6 +26,7 @@ import { ModelsPanel } from "./components/ModelsPanel";
 import { RoutingPanel } from "./components/RoutingPanel";
 import { SettingsPage, type SettingsTab } from "./components/SettingsPage";
 import { Settings } from "./components/Settings";
+import { ThemeToggle } from "./components/ThemeToggle";
 
 const defaultApi = createClient();
 type Mode = NonNullable<ChatRequest["mode"]>;
@@ -783,6 +784,7 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
               user={authUser}
               onOpenAccount={() => setSettingsTab("account")}
             />
+            <ThemeToggle />
             <button
               className="quiet"
               onClick={() => setConfigOpen(true)}
